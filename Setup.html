@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#EFEAE1; --card:#F8F4ED; --soft:#EEE8DD; --ink:#3A3631; --ink2:#524D46; --muted:#6B655B; --line:#E2DACB; --accent:#4E8C6E; --warn:#B4482A; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:'Manrope', system-ui, sans-serif; font-size:16px; line-height:1.45; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 140px; }
+  h1 { font-size:34px; margin:0 0 6px; letter-spacing:-.01em; }
+  .lead { color:var(--muted); margin:0 0 24px; font-size:17px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:22px; padding:22px; margin-bottom:18px; }
+  h2 { font-size:21px; margin:0 0 4px; }
+  .hint { color:var(--muted); font-size:14px; margin:0 0 14px; }
+  label { display:block; font-weight:700; font-size:14px; color:var(--ink2); margin:0 0 6px; }
+  .field { margin-bottom:14px; }
+  input[type=text], input[type=email], input[type=number], select {
+    width:100%; height:46px; padding:0 12px; border:1.5px solid var(--line); border-radius:12px; background:#fff; color:var(--ink);
+    font:inherit; font-size:16px; outline:none; }
+  input:focus, select:focus { border-color:var(--accent); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > .field { flex:1 1 200px; min-width:0; }
+  .item { border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; background:var(--soft); }
+  .item .top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; font-weight:800; }
+  .swatches { display:flex; gap:8px; flex-wrap:wrap; }
+  .swatches button { width:36px; height:36px; border-radius:50%; border:3px solid transparent; cursor:pointer; padding:0; }
+  .swatches button.sel { border-color:var(--ink); box-shadow:0 0 0 2px #fff inset; }
+  .btn { display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 16px; border-radius:12px; border:1px solid var(--line);
+         background:var(--soft); color:var(--ink2); font:inherit; font-weight:700; cursor:pointer; }
+  .btn.small { height:36px; padding:0 12px; font-size:14px; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; height:52px; padding:0 26px; font-size:18px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .toggle { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 0; cursor:pointer; font-weight:600; }
+  .toggle input { width:22px; height:22px; accent-color:var(--accent); flex:none; }
+  .sub { padding-left:14px; border-left:3px solid var(--line); margin:6px 0 10px; }
+  .banner { border-radius:14px; padding:12px 16px; margin-bottom:18px; font-weight:600; }
+  .banner.warn { background:#F7E3D9; color:#7A2E12; }
+  .banner.ok { background:#E3EDE6; color:#2D5E47; }
+  .err { color:var(--warn); font-weight:700; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(239,234,225,.96); border-top:1px solid var(--line); padding:14px 16px; }
+  .bar .in { max-width:760px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .hidden { display:none !important; }
+  code { background:var(--soft); padding:1px 6px; border-radius:6px; }
+  #loading { text-align:center; padding:80px 16px; color:var(--muted); font-size:18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Set up your hub</h1>
+  <p class="lead">Takes about five minutes. Everything stays in your own Google account. You can come back and change any of this later.</p>
+  <div id="loading">Loading your lists and calendars…</div>
+
+  <form id="form" class="hidden" autocomplete="off">
+    <div id="tzBanner" class="banner warn hidden"></div>
+
+    <section>
+      <h2>Your hub</h2>
+      <p class="hint">The name at the top of the page, and the grown-up whose list and events show on the hub.</p>
+      <div class="row">
+        <div class="field"><label for="title">Hub name</label><input type="text" id="title" maxlength="40" placeholder="Family Hub"></div>
+        <div class="field"><label for="parentName">Your name on the hub</label><input type="text" id="parentName" maxlength="24" placeholder="Mom, Dad, Sam…"></div>
+      </div>
+      <label>Your color</label>
+      <div class="swatches" id="parentColor"></div>
+    </section>
+
+    <section>
+      <h2>Kids</h2>
+      <p class="hint">Up to four. Start a task with a kid's name, like <code>Ava: feed the cat</code>, to give it to them. A task with no name, or <code>All:</code>, is shared. An email address is optional: it's only used for the morning email and calendar reminders.</p>
+      <div id="kids"></div>
+      <button type="button" class="btn" id="addKid">+ Add a kid</button>
+    </section>
+
+    <section>
+      <h2>Google Tasks lists</h2>
+      <p class="hint">Pick the lists the hub shows. You and the kids can keep using the Google Tasks app on your phones as usual.</p>
+      <div id="lists"></div>
+      <div class="row">
+        <div class="field"><label for="parentTitle">Title for your list card</label><input type="text" id="parentTitle" maxlength="40" placeholder=""></div>
+        <div class="field"><label for="kidsTitle">Title for the kids' card</label><input type="text" id="kidsTitle" maxlength="40" placeholder="Kids"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Calendars</h2>
+      <p class="hint" id="calHint"></p>
+      <label class="toggle"><span>Color school events (like "No school" or "Early release")</span><input type="checkbox" id="schoolTag"></label>
+      <div id="cals"></div>
+      <button type="button" class="btn" id="addCal">+ Show another calendar</button>
+    </section>
+
+    <section>
+      <h2>Points game</h2>
+      <label class="toggle"><span>Kids earn points for checking off tasks</span><input type="checkbox" id="ptsOn"></label>
+      <div class="sub" id="ptsBox">
+        <div class="row">
+          <div class="field"><label for="perTask">Points per task</label><input type="number" id="perTask" min="1" max="100"></div>
+          <div class="field"><label for="bonus">Bonus for clearing their list</label><input type="number" id="bonus" min="0" max="500"></div>
+          <div class="field"><label for="goal">Points for a surprise</label><input type="number" id="goal" min="10" max="10000"></div>
+        </div>
+        <div class="field"><label for="rewardEmail">Email me here when a kid reaches the goal</label><input type="email" id="rewardEmail" placeholder="you@example.com"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Reminders</h2>
+      <label class="toggle"><span>Email each kid their open tasks every morning</span><input type="checkbox" id="mailOn"></label>
+      <div class="sub" id="mailBox">
+        <div class="field" style="max-width:240px"><label for="mailHour">Send at</label><select id="mailHour"></select></div>
+      </div>
+      <label class="toggle"><span>Put kids' tasks with a due date on your calendar (they get invited if they have an email)</span><input type="checkbox" id="remOn"></label>
+    </section>
+
+    <section>
+      <h2>Shopping</h2>
+      <label class="toggle"><span>Start the shopping list fresh every Sunday (unchecked items carry over)</span><input type="checkbox" id="resetOn"></label>
+      <label class="toggle"><span>Show a monthly grocery budget</span><input type="checkbox" id="budgetOn"></label>
+      <div class="sub" id="budgetBox">
+        <div class="field" style="max-width:240px"><label for="monthly">Monthly budget ($)</label><input type="number" id="monthly" min="1"></div>
+        <p class="hint">Add spending with the <b>+ Receipt</b> keypad on the hub. Everything is logged in a Google Sheet in your Drive, so you can fix any line.</p>
+        <label class="toggle"><span>Also read purchase-alert emails from my cards</span><input type="checkbox" id="cardsOn"></label>
+        <div class="sub" id="cardsBox">
+          <div class="field"><label for="alertQuery">Which emails are card alerts (Gmail search)</label><input type="text" id="alertQuery" placeholder="from:americanexpress.com OR from:chase.com"></div>
+          <div class="field"><label for="storeWords">Grocery store names to look for (comma separated)</label><input type="text" id="storeWords"></div>
+          <p class="hint">Turn on "email me for every purchase" in each card's app. Checked once an hour.</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="done" class="banner ok hidden"></div>
+  </form>
+</main>
+
+<div class="bar hidden" id="bar">
+  <div class="in">
+    <span id="status" class="hint" style="margin:0"></span>
+    <span style="display:flex;gap:10px;flex-wrap:wrap">
+      <a class="btn hidden" id="openHub" href="<?= hubUrl ?>">Open my hub</a>
+      <button type="button" class="btn primary" id="save">Save</button>
+    </span>
+  </div>
+</div>
+
+<script>
+const KEY = <?!= JSON.stringify(key) ?>;
+const PALETTE = { green:'#4E8C6E', blue:'#4F7FCB', orange:'#D07A45', purple:'#8069C4', rose:'#C2577F', teal:'#2F8F8A', gold:'#B8892E', slate:'#6B7A8F' };
+const KID_DEFAULTS = ['blue', 'orange', 'teal', 'rose'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+let D = null, kids = [], cals = [], parentColor = 'green', listSel = {};
+
+function swatches(sel, attr) {
+  return Object.keys(PALETTE).map(c => '<button type="button" aria-label="' + c + '" data-' + attr + '="' + c + '" class="' + (sel === c ? 'sel' : '') +
+    '" style="background:' + PALETTE[c] + '"></button>').join('');
+}
+
+function renderParentColor() { $('parentColor').innerHTML = swatches(parentColor, 'pc'); }
+
+function renderKids() {
+  $('kids').innerHTML = kids.map((k, i) =>
+    '<div class="item"><div class="top"><span>Kid ' + (i + 1) + '</span>' +
+    (kids.length > 1 ? '<button type="button" class="btn small" data-rmkid="' + i + '">Remove</button>' : '') + '</div>' +
+    '<div class="row"><div class="field"><label>Name</label><input type="text" maxlength="24" data-kid="' + i + '" data-f="name" value="' + esc(k.name) + '"></div>' +
+    '<div class="field"><label>Email (optional)</label><input type="email" data-kid="' + i + '" data-f="email" value="' + esc(k.email) + '"></div></div>' +
+    '<label>Color</label><div class="swatches">' + swatches(k.color, 'kc-' + i) + '</div></div>').join('');
+  $('addKid').classList.toggle('hidden', kids.length >= 4);
+}
+
+function listRow(key, label) {
+  const cur = listSel[key] || {};
+  const opts = D.taskLists.map(l => '<option value="' + esc(l.id) + '"' + (cur.id === l.id ? ' selected' : '') + '>' + esc(l.title) + '</option>').join('');
+  return '<div class="field"><label for="ls-' + key + '">' + label + '</label>' +
+    '<select id="ls-' + key + '" data-list="' + key + '"><option value="">Choose a list…</option>' + opts +
+    '<option value="__new"' + (cur.create != null ? ' selected' : '') + '>+ Create a new list…</option></select>' +
+    '<input type="text" class="' + (cur.create != null ? '' : 'hidden') + '" style="margin-top:8px" id="ln-' + key + '" maxlength="60" placeholder="New list name" value="' + esc(cur.create || '') + '"></div>';
+}
+function renderLists() {
+  $('lists').innerHTML = listRow('parent', 'Your list') + listRow('kids', "Kids' chores") + listRow('shop', 'Shopping list');
+}
+
+function renderCals() {
+  const opts = c => D.calendars.map(x => '<option value="' + esc(x.id) + '"' + (c.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+  $('cals').innerHTML = cals.map((c, i) =>
+    '<div class="item"><div class="top"><span>Extra calendar ' + (i + 1) + '</span><button type="button" class="btn small" data-rmcal="' + i + '">Remove</button></div>' +
+    '<div class="row"><div class="field"><label>Calendar</label><select data-cal="' + i + '" data-f="id"><option value="">Choose…</option>' + opts(c) + '</select></div>' +
+    '<div class="field"><label>Label on the hub</label><input type="text" maxlength="20" data-cal="' + i + '" data-f="label" value="' + esc(c.label) + '"></div></div>' +
+    '<div class="field"><label>Remove this text from event titles (optional)</label><input type="text" maxlength="60" data-cal="' + i + '" data-f="strip" value="' + esc(c.strip) + '" placeholder="e.g. Booking –"></div>' +
+    '<label class="toggle" style="padding:4px 0 10px"><span>Hide event locations</span><input type="checkbox" data-cal="' + i + '" data-f="hideLocation"' + (c.hideLocation ? ' checked' : '') + '></label>' +
+    '<label>Color</label><div class="swatches">' + swatches(c.color, 'cc-' + i) + '</div></div>').join('');
+  $('addCal').classList.toggle('hidden', cals.length >= 4 || !D.calendars.length);
+}
+
+function syncSubs() {
+  $('ptsBox').classList.toggle('hidden', !$('ptsOn').checked);
+  $('mailBox').classList.toggle('hidden', !$('mailOn').checked);
+  $('budgetBox').classList.toggle('hidden', !$('budgetOn').checked);
+  $('cardsBox').classList.toggle('hidden', !$('cardsOn').checked);
+  $('parentTitle').placeholder = ($('parentName').value.trim() || 'Mom') + "'s list";
+}
+
+function fill(d) {
+  D = d;
+  const s = d.settings;
+  $('title').value = d.configured ? s.title : '';
+  $('parentName').value = d.configured ? s.parent.name : '';
+  parentColor = s.parent.color;
+  kids = (s.kids && s.kids.length ? s.kids : [{ name: '', email: '', color: 'blue' }]).map(k => Object.assign({}, k));
+  ['parent', 'kids', 'shop'].forEach(k => { listSel[k] = s.lists[k] && d.taskLists.some(l => l.id === s.lists[k]) ? { id: s.lists[k] } : {}; });
+  $('parentTitle').value = s.titles.parent || '';
+  $('kidsTitle').value = d.configured ? s.titles.kids : '';
+  cals = (s.calendars || []).map(c => Object.assign({}, c));
+  $('schoolTag').checked = s.schoolTag !== false;
+  $('calHint').textContent = 'Your main calendar (' + d.primaryName + ') is always shown. Events that mention a kid\'s name get that kid\'s color. ' +
+    'You can also show other calendars, like a shared family calendar or a sports schedule.';
+  $('ptsOn').checked = s.points.enabled; $('perTask').value = s.points.perTask; $('bonus').value = s.points.clearBonus; $('goal').value = s.points.goal;
+  $('rewardEmail').value = s.points.rewardEmail || d.myEmail || '';
+  $('mailOn').checked = s.dailyEmail.enabled;
+  $('mailHour').innerHTML = Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === s.dailyEmail.hour ? ' selected' : '') + '>' +
+    ((h % 12) || 12) + ':00 ' + (h < 12 ? 'AM' : 'PM') + '</option>').join('');
+  $('remOn').checked = s.reminders.enabled;
+  $('resetOn').checked = s.shopping.weeklyReset;
+  $('budgetOn').checked = s.budget.enabled; $('monthly').value = s.budget.monthly;
+  $('cardsOn').checked = s.budget.cardAlerts; $('alertQuery').value = s.budget.alertQuery; $('storeWords').value = s.budget.storeWords;
+  if (d.timezone.script !== d.timezone.calendar) {
+    $('tzBanner').innerHTML = 'Heads up: this project\'s time zone is <b>' + esc(d.timezone.script) + '</b> but your calendar uses <b>' + esc(d.timezone.calendar) +
+      '</b>. In the Apps Script editor, open Project Settings (gear icon) and set the time zone to match, so the Sunday reset and morning emails run at the right hour.';
+    $('tzBanner').classList.remove('hidden');
+  }
+  renderParentColor(); renderKids(); renderLists(); renderCals(); syncSubs();
+  $('loading').classList.add('hidden'); $('form').classList.remove('hidden'); $('bar').classList.remove('hidden');
+  if (d.configured) $('openHub').classList.remove('hidden');
+}
+
+/* ---------- edits ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const ds = b.dataset;
+  if (ds.pc) { parentColor = ds.pc; renderParentColor(); return; }
+  for (const k in ds) {
+    let m = k.match(/^kc-?(\d+)$/i) || k.match(/^kc(\d+)$/i);
+    if (m) { kids[+m[1]].color = ds[k]; renderKids(); return; }
+    m = k.match(/^cc-?(\d+)$/i) || k.match(/^cc(\d+)$/i);
+    if (m) { cals[+m[1]].color = ds[k]; renderCals(); return; }
+  }
+  if (ds.rmkid != null) { kids.splice(+ds.rmkid, 1); renderKids(); return; }
+  if (ds.rmcal != null) { cals.splice(+ds.rmcal, 1); renderCals(); return; }
+  if (b.id === 'addKid') { kids.push({ name: '', email: '', color: KID_DEFAULTS[kids.length] || 'slate' }); renderKids(); return; }
+  if (b.id === 'addCal') { cals.push({ id: '', label: '', color: ['gold', 'rose', 'teal', 'slate'][cals.length] || 'gold', strip: '', hideLocation: false }); renderCals(); return; }
+  if (b.id === 'save') save();
+});
+document.addEventListener('input', e => {
+  const t = e.target, ds = t.dataset;
+  if (ds.kid != null) kids[+ds.kid][ds.f] = t.value;
+  else if (ds.cal != null) {
+    const c = cals[+ds.cal];
+    if (ds.f === 'hideLocation') c.hideLocation = t.checked; else c[ds.f] = t.value;
+    if (ds.f === 'id' && !c.label) { const x = D.calendars.find(x => x.id === t.value); if (x) { c.label = x.name.slice(0, 20); renderCals(); } }
+  } else if (t.id && t.id.indexOf('ln-') === 0) listSel[t.id.slice(3)].create = t.value;
+  syncSubs();
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.list) {
+    listSel[t.dataset.list] = t.value === '__new' ? { create: '' } : (t.value ? { id: t.value } : {});
+    renderLists();
+    if (t.value === '__new') $('ln-' + t.dataset.list).focus();
+  } else if (t.dataset.cal != null && t.dataset.f === 'hideLocation') { cals[+t.dataset.cal].hideLocation = t.checked; }
+  syncSubs();
+});
+
+/* ---------- save ---------- */
+function collect() {
+  const n = id => Number($(id).value);
+  return {
+    title: $('title').value.trim() || 'Family Hub',
+    parent: { name: $('parentName').value.trim(), color: parentColor },
+    titles: { parent: $('parentTitle').value.trim(), kids: $('kidsTitle').value.trim() },
+    kids: kids.map(k => ({ id: k.id, name: (k.name || '').trim(), email: (k.email || '').trim(), color: k.color })),
+    lists: { parent: listSel.parent, kids: listSel.kids, shop: listSel.shop },
+    calendars: cals.filter(c => c.id),
+    schoolTag: $('schoolTag').checked,
+    points: { enabled: $('ptsOn').checked, perTask: n('perTask'), clearBonus: n('bonus'), goal: n('goal'), rewardEmail: $('rewardEmail').value.trim() },
+    dailyEmail: { enabled: $('mailOn').checked, hour: n('mailHour') },
+    reminders: { enabled: $('remOn').checked },
+    shopping: { weeklyReset: $('resetOn').checked },
+    budget: { enabled: $('budgetOn').checked, monthly: n('monthly'), cardAlerts: $('cardsOn').checked,
+              alertQuery: $('alertQuery').value.trim(), storeWords: $('storeWords').value.trim() }
+  };
+}
+function check(v) {
+  if (!v.parent.name) return 'Add your name on the hub.';
+  if (!v.kids.some(k => k.name)) return 'Add at least one kid.';
+  const nm = v.kids.filter(k => k.name).map(k => k.name.toLowerCase());
+  if (nm.some((x, i) => nm.indexOf(x) !== i)) return 'Each kid needs a different name.';
+  for (const k of ['parent', 'kids', 'shop']) {
+    const l = v.lists[k] || {};
+    if (!l.id && l.create == null) return 'Pick a Google Tasks list for each card.';
+    if (l.create != null && !l.create.trim()) return 'Give the new list a name.';
+  }
+  const ids = ['parent', 'kids', 'shop'].map(k => v.lists[k].id).filter(Boolean);
+  if (ids.some((x, i) => ids.indexOf(x) !== i)) return 'Use a different Google Tasks list for each card.';
+  return '';
+}
+function save() {
+  const v = collect(), problem = check(v);
+  if (problem) { $('status').innerHTML = '<span class="err">' + esc(problem) + '</span>'; return; }
+  $('save').disabled = true; $('status').textContent = 'Saving…';
+  google.script.run
+    .withSuccessHandler(() => {
+      $('save').disabled = false;
+      $('status').textContent = 'Saved.';
+      $('openHub').classList.remove('hidden');
+      $('done').innerHTML = 'All set. Tap <b>Open my hub</b>. To change anything later, open the hub\'s gear menu and choose <b>Hub setup</b>.';
+      $('done').classList.remove('hidden');
+      google.script.run.withSuccessHandler(fill).getSetupData(KEY);   // pick up new list IDs and kid IDs
+    })
+    .withFailureHandler(err => { $('save').disabled = false; $('status').innerHTML = '<span class="err">' + esc(err.message || err) + '</span>'; })
+    .saveSettings(KEY, v);
+}
+
+google.script.run
+  .withSuccessHandler(fill)
+  .withFailureHandler(err => { $('loading').innerHTML = '<span class="err">Couldn\'t load: ' + esc(err.message || err) + '</span>'; })
+  .getSetupData(KEY);
+</script>
+</body>
+</html>

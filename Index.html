@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ---------- Themes ---------- */
+  :root, [data-theme="linen"] {
+    --bg:#EFEAE1; --card:#F8F4ED; --soft:#EEE8DD; --ink:#3A3631; --ink2:#524D46; --muted:#6B655B; --line:#E2DACB;
+    --done:#EBE5D9; --doneInk:#6B655B; --shop:#F7F0E2; --shopLine:#E5D8BF; --doodle:#E4D2B2; --carried:#86622A; --track:#E9E0CF; --pace:#C9B48E;
+    --scrim:rgba(30,28,24,.3);
+  }
+  [data-theme="sage"] {
+    --bg:#E8ECE5; --card:#F5F7F2; --soft:#E7EBE2; --ink:#33372F; --ink2:#4C5147; --muted:#61675B; --line:#D8DED1;
+    --done:#E3E8DD; --doneInk:#61675B; --shop:#F3F2E8; --shopLine:#DAD6C2; --doodle:#D5D0B6; --carried:#76662E; --track:#E1E2D6; --pace:#B9B48E;
+    --scrim:rgba(30,32,28,.3);
+  }
+  [data-theme="evening"] {
+    --bg:#24221E; --card:#2E2B26; --soft:#37332D; --ink:#E7E0D2; --ink2:#D0C8B9; --muted:#A9A193; --line:#423E36;
+    --done:#2A2723; --doneInk:#9D9688; --shop:#302C25; --shopLine:#4A4439; --doodle:#4C4436; --carried:#D9B577; --track:#3F3A31; --pace:#7D6D50;
+    --scrim:rgba(0,0,0,.45);
+  }
+  :root { --accent:#4E8C6E; --accent2:#4F7FCB; --cShop:#B08A4A; }
+  /* Person and calendar colors (.t-*, .d-*, .s-*) are generated from your settings when the hub loads. */
+
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--ink); font-family:'Manrope', system-ui, sans-serif; overflow:hidden;
+         -webkit-tap-highlight-color:transparent; user-select:none; transition:background .4s; }
+  button { font-family:inherit; color:inherit; cursor:pointer; }
+  h2 { margin:0; font-weight:700; }
+  .muted { color:var(--muted); }
+  .scroll { overflow-y:auto; min-height:0; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+
+  /* ---------- TV stage (designed at 1920x1080, scaled to fit) ---------- */
+  /* Layout: Calendar 60% | Shopping 20% (full height) | Kids' list over the parent's list 20% */
+  #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; padding:32px; display:grid;
+           grid-template-columns:1085px 361px minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:24px;
+           transform-origin:0 0; overflow:hidden; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:24px; transition:background .4s, border-color .4s; }
+  .left { grid-column:1; grid-row:1 / 3; display:flex; flex-direction:column; gap:24px; min-width:0; min-height:0; }
+  .right { display:contents; }
+
+  .header { height:80px; display:flex; align-items:center; justify-content:space-between; }
+  .clock { font-size:64px; font-weight:700; letter-spacing:-.02em; line-height:1; }
+  .clock small { font-size:22px; font-weight:700; margin-left:6px; letter-spacing:0; }
+  .date { font-size:26px; font-weight:700; }
+  .legend { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-width:600px; row-gap:6px; }
+  .legend .chip { padding:7px 11px; font-size:15px; gap:7px; }
+  .chip { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; font-size:16px; font-weight:700; white-space:nowrap; }
+  .dot { width:10px; height:10px; border-radius:50%; flex:none; }
+
+
+  .days2 { height:480px; display:flex; gap:24px; }
+  .daycard { flex:1 1 0; min-width:0; padding:28px; display:flex; flex-direction:column; gap:14px; }
+  .daycard .head { display:flex; align-items:baseline; justify-content:space-between; }
+  .daycard h2 { font-size:34px; }
+  .daycard .sub { font-size:18px; font-weight:600; color:var(--muted); }
+  .evlist { display:flex; flex-direction:column; gap:12px; flex:1; }
+  .ev { display:flex; gap:20px; align-items:center; padding:16px 20px; border-radius:16px; background:var(--soft); }
+  .ev.past { opacity:.5; }
+  .ev .time { flex:0 0 112px; font-size:20px; font-weight:700; color:var(--ink2); line-height:1.25; }
+  .ev .time span { display:block; font-size:15px; font-weight:600; color:var(--muted); }
+  .ev .what { flex:1 1 auto; min-width:0; }
+  .ev .title { font-size:23px; font-weight:700; line-height:1.2; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .ev .where { font-size:16px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  .ev .chip { font-size:15px; padding:6px 12px; }
+  .empty { font-size:19px; color:var(--muted); padding:8px 2px; }
+
+  .week { flex:1 1 auto; min-height:0; padding:22px 28px; display:flex; flex-direction:column; gap:14px; }
+  .week h2 { font-size:26px; }
+  .wgrid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:16px; }
+  .wday { display:flex; flex-direction:column; gap:10px; padding:14px; border-radius:16px; background:var(--soft); min-height:0; overflow:hidden; }
+  /* Busy days scroll inside their own column */
+  .wlist { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:10px; overflow-y:auto; overscroll-behavior:contain;
+           scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
+  .wlist > *, .evlist > * { flex:none; }
+  .fade { -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - 40px), transparent); mask-image:linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
+  .wday .dh { display:flex; align-items:baseline; gap:8px; }
+  .wday .dh b { font-size:18px; } .wday .dh span { font-size:16px; font-weight:600; color:var(--muted); }
+  .wev { padding:10px 12px; border-radius:12px; background:var(--card); border:1px solid var(--line); }
+  .wev .wt { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:700; color:var(--ink2); }
+  .wev .wn { font-size:17px; font-weight:700; line-height:1.25; margin-top:4px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .more { font-size:14px; font-weight:700; color:var(--muted); padding-left:4px; }
+
+  .list { padding:18px 22px; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .list .lh { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .list h2 { font-size:24px; }
+  .items { display:flex; flex-direction:column; gap:8px; flex:1 1 auto; }
+  #shopCard { grid-column:2; grid-row:1 / 3; } #kidsCard { grid-column:3; grid-row:1; } #dadCard { grid-column:3; grid-row:2; }
+
+  .iconbtn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:44px; height:44px; padding:0 12px;
+             border-radius:12px; border:1px solid var(--line); background:var(--soft); color:var(--ink2); font-size:15px; font-weight:700; }
+
+  .task { display:flex; align-items:center; gap:14px; width:100%; min-height:46px; padding:6px 14px; border:1px solid var(--line);
+          border-radius:14px; background:var(--card); font-size:18px; font-weight:600; text-align:left; transition:transform .12s, background .2s; }
+  .task:active { transform:scale(.98); }
+  .task .tx { flex:1 1 auto; min-width:0; }
+  .task .due { font-size:13px; font-weight:700; color:var(--muted); display:block; }
+  .ring { width:22px; height:22px; border-radius:50%; border:2px solid var(--c, var(--accent)); flex:none; display:flex; align-items:center; justify-content:center; }
+  .task.done { background:var(--done); color:var(--doneInk); font-weight:500; }
+  .task.done .tx { text-decoration:line-through; }
+  .task.done .ring { background:var(--c, var(--accent)); border-color:var(--c, var(--accent)); }
+  .task .ring svg { display:none; } .task.done .ring svg { display:block; }
+  .task .chip { padding:4px 10px; font-size:14px; }
+
+  .scores { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; }
+  .score { padding:10px 14px; border-radius:16px; display:flex; flex-direction:column; gap:6px; }
+  .score .top { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+  .score .nm { font-size:16px; font-weight:700; } .score .pts { font-size:21px; font-weight:800; white-space:nowrap; } .score .pts small { font-size:12px; }
+  .segs { display:flex; gap:4px; height:8px; }
+  .segs span { flex:1 1 0; border-radius:4px; transition:background .3s; }
+  .score .msg { font-size:13px; font-weight:600; }
+  /* 3-4 kids: smaller boxes so the chore list keeps its room */
+  .scores.many { gap:8px; } .scores.many .score { padding:7px 12px; gap:4px; border-radius:14px; } .scores.many .pts { font-size:18px; } .scores.many .msg .left { display:none; }
+  .score.pop { animation:pop .5s ease; }
+  @keyframes pop { 0%{transform:scale(1)} 40%{transform:scale(1.06)} 100%{transform:scale(1)} }
+
+  #shopCard { position:relative; overflow:hidden; background:var(--shop); border-color:var(--shopLine); }
+  #shopCard > *:not(.doodles) { position:relative; }
+  .doodles { position:absolute; right:-20px; top:-10px; pointer-events:none; stroke:var(--doodle); }
+  .shopgrid { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; align-content:start; flex:1 1 auto; }
+  .shopgrid .task { min-height:54px; padding:6px 14px; font-size:22px; border-color:var(--shopLine); --c:var(--cShop); }
+  .shopgrid .ring { border-radius:7px; width:22px; height:22px; }
+  .shopgrid .carried { font-size:13px; }
+  #shopCard h2 { font-size:30px; }
+  .carried { display:block; font-size:12px; font-weight:700; color:var(--carried); }
+
+  .budget { margin-top:auto; padding:12px 16px; border-radius:16px; background:var(--card); border:1px solid var(--shopLine); display:flex; gap:18px; align-items:flex-end; flex:none; }
+  .budget .bl { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .budget .big { font-size:26px; font-weight:700; color:var(--ink); }
+  #shopCard .budget { flex-direction:column; align-items:stretch; gap:12px; }
+  #shopCard .budget .bl, #shopCard .chart { flex:none; width:100%; }
+  .bar { height:10px; border-radius:5px; background:var(--track); overflow:hidden; }
+  .bar div { height:10px; border-radius:5px; background:var(--cShop); transition:width .5s; }
+  .bar div.over { background:#C8643A; }
+  .chart { flex:0 0 150px; display:flex; flex-direction:column; gap:4px; }
+  .bars { position:relative; height:60px; display:flex; align-items:flex-end; gap:8px; border-bottom:1px solid var(--line); }
+  .bars .pace { position:absolute; left:0; right:0; border-top:2px dashed var(--pace); }
+  .bars i { flex:1 1 0; border-radius:5px 5px 0 0; background:var(--cShop); min-height:3px; }
+  .bars i.zero { background:var(--track); } .bars i.over { background:#C8643A; }
+  .blabels { display:flex; gap:8px; } .blabels span { flex:1 1 0; text-align:center; font-size:12px; font-weight:700; color:var(--muted); }
+
+  .warn { font-size:15px; font-weight:700; color:#B4482A; }
+
+  /* ---------- Shopping: add item + budget bubble ---------- */
+  .addrow { display:none; gap:8px; align-items:center; flex:none; }
+  .addrow.show { display:flex; }
+  .addrow input { flex:1 1 auto; min-width:0; height:48px; padding:0 10px; border-radius:12px; border:2px solid var(--shopLine);
+                  background:var(--card); color:var(--ink); font:inherit; font-size:18px; font-weight:600; user-select:text; outline:none; }
+  .addrow input::placeholder { color:var(--muted); font-weight:500; font-size:16px; }
+  .addrow input:focus { border-color:var(--cShop); }
+  .addrow .go { height:48px; padding:0 14px; border:none; border-radius:12px; background:var(--cShop); color:#fff; font-size:17px; font-weight:800; flex:none; }
+  .adderr { display:none; font-size:14px; font-weight:700; color:#B4482A; flex:none; }
+  .task.saving { opacity:.6; }
+  #shopCard.compact .budget { display:none; }
+  #shopCard.compact .shopgrid { padding-bottom:96px; }
+  #shopCard > .bubble { position:absolute; right:16px; bottom:16px; z-index:2; display:none; flex-direction:column; align-items:flex-start; gap:2px;
+                        min-width:160px; padding:10px 18px 12px; border-radius:24px; border:1px solid var(--shopLine); background:var(--card);
+                        box-shadow:0 6px 18px rgba(0,0,0,.12); text-align:left; }
+  #shopCard.compact > .bubble { display:flex; }
+  .bubble .bb-amt { font-size:26px; font-weight:800; color:var(--ink); line-height:1.1; }
+  .bubble .bb-sub { font-size:13px; font-weight:600; color:var(--muted); }
+  .bubble .mbar { display:block; width:100%; height:6px; border-radius:3px; background:var(--track); overflow:hidden; margin-top:6px; }
+  .bubble .mbar i { display:block; height:6px; border-radius:3px; background:var(--cShop); }
+  .bubble .mbar i.over { background:#C8643A; }
+
+  /* ---------- Overlays (inside the stage so they scale with it) ---------- */
+  #warm { position:absolute; inset:0; background:#FF9C45; mix-blend-mode:multiply; pointer-events:none; opacity:0; z-index:10; transition:opacity .6s; }
+  .overlay { position:absolute; inset:0; background:var(--scrim); z-index:20; display:none; }
+  .overlay.show { display:flex; }
+  .panel { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:26px; padding:28px; display:flex; flex-direction:column; gap:22px; box-shadow:0 20px 60px rgba(0,0,0,.18); }
+  .panel .ph { display:flex; align-items:center; justify-content:space-between; }
+  .panel h2 { font-size:30px; }
+  .label { font-size:16px; font-weight:700; color:var(--muted); }
+  .themes { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+  .themes button { display:flex; flex-direction:column; align-items:flex-start; gap:10px; padding:12px; min-height:96px; border-radius:16px; border:1px solid var(--line); background:var(--soft); font-size:16px; font-weight:700; }
+  .themes button.sel { border:3px solid var(--accent2); }
+  .sw { display:flex; gap:4px; } .sw i { width:26px; height:26px; border-radius:8px; border:1px solid rgba(0,0,0,.12); }
+  .seg { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px; padding:6px; border-radius:16px; background:var(--soft); }
+  .seg button { min-height:48px; border-radius:12px; border:none; background:transparent; font-size:16px; font-weight:700; }
+  .seg button.sel { background:var(--card); box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .switch { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:56px; border:none; background:transparent; font-size:17px; font-weight:600; text-align:left; padding:0; }
+  .switch .tr { width:56px; height:32px; border-radius:16px; background:var(--track); padding:3px; display:flex; transition:background .2s; }
+  .switch .tr i { width:26px; height:26px; border-radius:50%; background:#fff; transition:margin .2s; }
+  .switch.on .tr { background:var(--accent); } .switch.on .tr i { margin-left:24px; }
+
+  .keypad { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+  .keypad button { height:72px; border-radius:16px; border:1px solid var(--line); background:var(--soft); font-size:28px; font-weight:700; }
+  .amount { font-size:56px; font-weight:800; text-align:center; padding:8px; border-radius:16px; background:var(--soft); }
+  .primary { min-height:64px; border-radius:16px; border:none; background:var(--accent); color:#fff; font-size:22px; font-weight:800; }
+
+  #toast { position:absolute; left:50%; bottom:40px; transform:translateX(-50%); background:#3A3631; color:#fff; padding:14px 24px; border-radius:14px; font-size:18px; font-weight:600; z-index:30; display:none; }
+  #confetti { position:absolute; inset:0; pointer-events:none; z-index:25; overflow:hidden; }
+  #confetti i { position:absolute; top:-20px; width:12px; height:18px; border-radius:3px; animation:fall 2.4s ease-in forwards; }
+  @keyframes fall { to { transform:translateY(1150px) rotate(720deg); opacity:.2; } }
+
+  /* ---------- Kids phone view ---------- */
+  body.kidsmode { overflow:auto; }
+  #kidsApp { display:none; max-width:560px; margin:0 auto; padding:20px 16px 40px; }
+  body.kidsmode #kidsApp { display:block; } body.kidsmode #stage { display:none; }
+  #kidsApp h1 { font-size:28px; margin:4px 0 14px; }
+  #kidsApp .seg { display:flex; flex-wrap:wrap; margin-bottom:14px; } #kidsApp .seg button { flex:1 1 90px; }
+  #kidsApp .items { margin-top:14px; }
+  #kidsApp .task { min-height:54px; font-size:19px; }
+</style>
+</head>
+<body>
+
+<!-- ================= TV HUB ================= -->
+<div id="stage">
+  <div class="left">
+    <div class="header">
+      <div style="display:flex;align-items:baseline;gap:20px">
+        <div class="clock" id="clock">--:--</div>
+        <div>
+          <div class="date" id="date"></div>
+          <div class="muted" style="font-size:18px" id="greet"></div>
+        </div>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="days2">
+      <section class="card daycard">
+        <div class="head"><h2>Today</h2><span class="sub" id="todayLbl"></span></div>
+        <div class="evlist scroll" id="todayList"></div>
+      </section>
+      <section class="card daycard">
+        <div class="head"><h2>Tomorrow</h2><span class="sub" id="tomLbl"></span></div>
+        <div class="evlist scroll" id="tomList"></div>
+      </section>
+    </div>
+
+    <section class="card week">
+      <h2>This week</h2>
+      <div class="wgrid" id="weekGrid"></div>
+    </section>
+  </div>
+
+  <div class="right">
+    <section class="card list" id="dadCard">
+      <div class="lh">
+        <h2 id="parentTitle">My list</h2>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="muted" style="font-size:15px;font-weight:600" id="dadLeft"></span>
+          <button class="iconbtn" id="btnSettings" aria-label="Display settings">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="items scroll" id="dadList"></div>
+    </section>
+
+    <section class="card list" id="kidsCard">
+      <div class="lh">
+        <h2 id="kidsTitle">Kids</h2>
+        <button class="iconbtn" id="btnQr" aria-label="Show the list on your phone">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
+        </button>
+      </div>
+      <div class="scores" id="scores"></div>
+      <div class="items scroll" id="kidsList"></div>
+    </section>
+
+    <section class="card list" id="shopCard">
+      <svg class="doodles" width="560" height="330" viewBox="0 0 560 330" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="470" cy="70" r="28"/><path d="M470 42c0-10 6-16 14-18"/><path d="M470 44c-8-8-18-8-22-4 6 6 14 7 22 4z"/>
+        <path d="M380 210l-60-30 12-14z"/><path d="M332 166c-6-12-2-20 4-24M336 170c2-12 10-16 16-16M330 172c-10-6-20-4-24 2"/>
+        <rect x="430" y="170" width="120" height="40" rx="20" transform="rotate(-18 490 190)"/><path d="M452 194l12-18M478 186l12-18M504 178l12-18"/>
+        <path d="M250 90l70 0-70 40z"/><circle cx="272" cy="106" r="5"/><circle cx="292" cy="98" r="4"/>
+        <ellipse cx="530" cy="120" rx="20" ry="14"/>
+        <path d="M400 100c-6 22 4 46 22 50 18-4 28-28 22-50-8-14-36-14-44 0z"/><path d="M422 86v-12"/>
+        <path d="M200 40c10-30 40-30 50 0z"/><path d="M195 40h60"/>
+      </svg>
+      <div class="lh">
+        <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
+          <h2>Shopping</h2><span class="muted" style="font-size:15px;font-weight:600;white-space:nowrap" id="shopWeek"></span>
+        </div>
+        <button class="iconbtn" id="btnAddShop">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add to list
+        </button>
+      </div>
+      <div class="addrow" id="addRow">
+        <input id="addInput" type="text" placeholder="What do we need?" aria-label="New shopping item" autocomplete="off" enterkeyhint="done">
+        <button class="go" id="addGo">Add</button>
+        <button class="iconbtn" id="addClose" aria-label="Close" style="height:48px">✕</button>
+      </div>
+      <div class="adderr" id="addErr" role="alert"></div>
+      <div class="shopgrid scroll" id="shopList"></div>
+      <div class="budget" id="budget"></div>
+      <button class="bubble" id="budgetBubble" aria-label="Show grocery budget"></button>
+    </section>
+  </div>
+
+  <div id="warm"></div>
+  <div id="confetti"></div>
+
+  <!-- Settings -->
+  <div class="overlay" id="ovSettings" style="justify-content:flex-end;align-items:flex-start;padding:32px">
+    <div class="panel" style="width:480px">
+      <div class="ph"><h2>Display</h2><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span class="label">Color theme</span>
+        <div class="themes" id="themeBtns"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span class="label">Warmth</span>
+        <div class="seg" id="warmBtns"></div>
+      </div>
+      <button class="switch" id="autoBtn"><span>Switch to Evening after 8 PM</span><span class="tr"><i></i></span></button>
+      <div style="display:flex;gap:10px">
+        <button class="iconbtn" id="btnReload" style="height:52px;flex:1">Refresh now</button>
+        <a class="iconbtn" id="btnSetup" href="#" style="height:52px;flex:1;text-decoration:none">Hub setup</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phone QR -->
+  <div class="overlay" id="ovQr" style="justify-content:center;align-items:center">
+    <div class="panel" style="width:780px;padding:36px">
+      <div class="ph"><h2>Your list on your phone</h2><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+      <div style="display:flex;gap:32px;align-items:center">
+        <div style="flex:0 0 260px;height:260px;border-radius:20px;background:#fff;display:flex;align-items:center;justify-content:center" id="qrBox"></div>
+        <div style="display:flex;flex-direction:column;gap:14px;font-size:19px;line-height:1.45">
+          <div><b>1.</b> Open your phone's camera and point it at the code.</div>
+          <div><b>2.</b> Tap the link. Your list opens.</div>
+          <div><b>3.</b> Tap Share, then <b>Add to Home Screen</b>. It works like an app.</div>
+          <div class="muted" style="font-size:16px">Checking off a task on your phone checks it off here too, and your points count.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Receipt keypad -->
+  <div class="overlay" id="ovReceipt" style="justify-content:center;align-items:center">
+    <div class="panel" style="width:460px">
+      <div class="ph"><h2>Add a receipt</h2><button class="iconbtn" data-close aria-label="Close">✕</button></div>
+      <div class="amount" id="amt">$0</div>
+      <div class="keypad" id="keypad"></div>
+      <button class="primary" id="saveReceipt">Save</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<!-- ================= KIDS PHONE VIEW ================= -->
+<div id="kidsApp">
+  <h1 id="kidsTitle2">Kids</h1>
+  <div class="seg" id="meBtns"></div>
+  <div class="scores" id="kScores"></div>
+  <div class="items" id="kList"></div>
+  <p class="muted" style="font-size:14px;margin-top:20px">Tap a task to check it off. Updates every minute.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const MODE = <?!= JSON.stringify(mode) ?>;
+const KEY = <?!= JSON.stringify(key) ?>;
+const KIDS_URL = <?!= JSON.stringify(kidsUrl) ?>;
+const SETUP_URL = <?!= JSON.stringify(mode === 'hub' ? hubUrl + '&view=setup' : '') ?>;
+
+/* Colors you can pick on the setup screen: dot, light tile/text, dark tile/text */
+const PALETTE = {
+  green:  { c:'#4E8C6E', lt:'#E3EDE6', li:'#2D5E47', dt:'#2B3B32', di:'#A3D2B9' },
+  blue:   { c:'#4F7FCB', lt:'#E4EAF4', li:'#284E8E', dt:'#2C3747', di:'#A9C2EC' },
+  orange: { c:'#D07A45', lt:'#F5E7DC', li:'#8C4419', dt:'#43332A', di:'#F0B994' },
+  purple: { c:'#8069C4', lt:'#EAE6F3', li:'#4E3B92', dt:'#363046', di:'#C6B8F0' },
+  rose:   { c:'#C2577F', lt:'#F6E3EB', li:'#8A2F55', dt:'#46283A', di:'#F0A9C6' },
+  teal:   { c:'#2F8F8A', lt:'#DDEFEC', li:'#1D5C58', dt:'#22403D', di:'#93D4CC' },
+  gold:   { c:'#B8892E', lt:'#F4ECD9', li:'#7A5711', dt:'#403522', di:'#E6C77F' },
+  slate:  { c:'#6B7A8F', lt:'#E7EAEE', li:'#3E4A5A', dt:'#30353D', di:'#BAC4D2' }
+};
+let CFG = null, PTS = 10, BONUS = 25;
+const kidIds = () => CFG.kids.map(k => k.id);
+const kidsOf = who => who === 'all' ? kidIds() : String(who).split(',').filter(id => kidIds().indexOf(id) >= 0);
+const cls = who => String(who).indexOf(',') >= 0 ? 'all' : who;          // "k1,k3" (shared by two kids) uses the shared color
+function tagColor(tag) {
+  if (tag === 'parent') return CFG.parent.color;
+  if (tag === 'school') return 'purple';
+  const kid = CFG.kids.find(k => k.id === tag); if (kid) return kid.color;
+  const cal = CFG.calendars.find(c => c.tag === tag); if (cal) return cal.color;
+  return 'slate';
+}
+const dotColor = tag => (PALETTE[tagColor(cls(tag))] || PALETTE.slate).c;
+function tagLabel(tag) {
+  if (tag === 'parent') return CFG.parent.name;
+  if (tag === 'school') return 'School';
+  if (tag === 'all') return CFG.titles.kids;
+  const ids = kidsOf(tag);
+  if (ids.length) return ids.map(id => CFG.kids.find(k => k.id === id).name).join(' & ');
+  const cal = CFG.calendars.find(c => c.tag === tag);
+  return cal ? cal.label : '';
+}
+/* Build the color classes, legend and titles from the family's settings */
+function applyConfig(cfg) {
+  const changed = JSON.stringify(cfg) !== JSON.stringify(CFG);
+  CFG = cfg; PTS = cfg.points.perTask; BONUS = cfg.points.clearBonus;
+  if (!changed) return;
+  const tags = ['parent', 'school', 'all'].concat(kidIds(), cfg.calendars.map(c => c.tag));
+  let css = '';
+  tags.forEach(t => {
+    const p = PALETTE[tagColor(t)] || PALETTE.slate;
+    css += '.t-' + t + '{background:' + p.lt + ';color:' + p.li + '}[data-theme="evening"] .t-' + t + '{background:' + p.dt + ';color:' + p.di + '}' +
+           '.d-' + t + '{background:' + p.c + '}' +
+           '.score.s-' + t + '{background:' + p.lt + ';color:' + p.li + '}[data-theme="evening"] .score.s-' + t + '{background:' + p.dt + ';color:' + p.di + '}' +
+           '.score.s-' + t + ' .on{background:' + p.c + '}.score.s-' + t + ' .off{background:' + p.c + '38}';
+  });
+  let st = document.getElementById('tagStyles');
+  if (!st) { st = document.createElement('style'); st.id = 'tagStyles'; document.head.appendChild(st); }
+  st.textContent = css;
+  document.title = MODE === 'kids' ? cfg.titles.kids : cfg.title;
+  if (MODE === 'kids') { $('kidsTitle2').textContent = cfg.titles.kids; }
+  else {
+    $('parentTitle').textContent = cfg.titles.parent;
+    $('kidsTitle').textContent = cfg.titles.kids;
+    const legendTags = ['parent'].concat(kidIds(), cfg.schoolTag ? ['school'] : [], cfg.calendars.map(c => c.tag));
+    $('legend').innerHTML = legendTags.map(t => '<span class="chip t-' + t + '"><i class="dot d-' + t + '"></i>' + esc(tagLabel(t)) + '</span>').join('');
+  }
+  const n = Math.min(2, cfg.kids.length);
+  ['scores', 'kScores'].forEach(id => { const el = $(id); if (el) { el.style.gridTemplateColumns = 'repeat(' + n + ', minmax(0,1fr))'; el.classList.toggle('many', id === 'scores' && cfg.kids.length > 2); } });
+}
+const CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const THEMES = { linen: ['Linen', '#EFEAE1', '#F8F4ED'], sage: ['Sage', '#E8ECE5', '#F5F7F2'], evening: ['Evening', '#24221E', '#2E2B26'] };
+const WARM = [0, 0.05, 0.1, 0.16];
+
+let DATA = null, pending = 0, lastOk = Date.now();
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- settings (saved on this screen) ---------- */
+function getPref(k, d) { try { const v = localStorage.getItem('hub.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+function setPref(k, v) { try { localStorage.setItem('hub.' + k, JSON.stringify(v)); } catch (e) {} }
+let prefs = { theme: getPref('theme', 'linen'), warmth: getPref('warmth', 1), auto: getPref('auto', true), me: getPref('me', 'all') };
+
+function applyTheme() {
+  const h = new Date().getHours();
+  const t = (prefs.auto && (h >= 20 || h < 6)) ? 'evening' : prefs.theme;
+  document.documentElement.setAttribute('data-theme', t);
+  if (MODE === 'hub') $('warm').style.opacity = WARM[prefs.warmth] || 0;
+}
+
+/* ---------- time helpers ---------- */
+const dayStart = (d, add) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + (add || 0)); return x; };
+const fmtTime = ms => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const fmtDay = (d, opt) => d.toLocaleDateString('en-US', opt);
+function dueLabel(ymd) {
+  if (!ymd) return '';
+  const p = ymd.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+  const diff = Math.round((d - dayStart(new Date())) / 864e5);
+  if (diff < 0) return 'Overdue';
+  if (diff === 0) return 'Due today';
+  if (diff === 1) return 'Due tomorrow';
+  return 'Due ' + fmtDay(d, { weekday: 'short' });
+}
+
+/* ---------- calendar ---------- */
+function eventsOn(day) {
+  const s = day.getTime(), e = dayStart(day, 1).getTime();
+  return (DATA.events || []).filter(ev => ev.start < e && ev.end > s);
+}
+function evTime(ev, day) {
+  if (ev.allDay) return (ev.end - ev.start > 864e5 + 3.6e6) ? 'Multi-day' : 'All day';
+  if (ev.start < day.getTime()) return 'Until ' + fmtTime(ev.end);
+  return fmtTime(ev.start);
+}
+function whoChip(w) {
+  return '<span class="chip t-' + cls(w) + '">' + esc(tagLabel(w)) + '</span>';
+}
+function renderDayCard(listEl, day, isToday) {
+  const evs = eventsOn(day), now = Date.now();
+  if (!evs.length) { listEl.innerHTML = '<div class="empty">' + (isToday ? 'Nothing on the calendar today.' : 'Nothing planned yet.') + '</div>'; return; }
+  listEl.innerHTML = evs.map(ev => {
+    const past = isToday && !ev.allDay && ev.end < now;
+    const sub = (!ev.allDay && ev.start >= day.getTime()) ? '<span>until ' + esc(fmtTime(ev.end)) + '</span>' : '';
+    return '<div class="ev' + (past ? ' past' : '') + '"><div class="time">' + esc(evTime(ev, day)) + sub + '</div>' +
+      '<div class="what"><div class="title">' + esc(ev.title) + '</div>' + (ev.where ? '<div class="where">' + esc(ev.where) + '</div>' : '') + '</div>' +
+      whoChip(ev.who) + '</div>';
+  }).join('');
+}
+/* Fade the bottom edge of a list while there's more to scroll to */
+function updateFade(el) {
+  if (!el || !el.classList) return;
+  el.classList.toggle('fade', el.scrollHeight - el.clientHeight - el.scrollTop > 4);
+}
+document.addEventListener('scroll', e => { if (e.target.classList && (e.target.classList.contains('wlist') || e.target.classList.contains('evlist'))) updateFade(e.target); }, true);
+
+function renderCalendar() {
+  const now = new Date(), t0 = dayStart(now), t1 = dayStart(now, 1);
+  // The calendar redraws every 30 seconds; keep each list where it was scrolled to
+  const keepDay = [$('todayList').scrollTop, $('tomList').scrollTop];
+  const keepWeek = Array.from(document.querySelectorAll('#weekGrid .wlist')).map(e => e.scrollTop);
+
+  $('todayLbl').textContent = fmtDay(t0, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('tomLbl').textContent = fmtDay(t1, { weekday: 'short', month: 'short', day: 'numeric' });
+  renderDayCard($('todayList'), t0, true);
+  renderDayCard($('tomList'), t1, false);
+  let html = '';
+  for (let i = 2; i <= 6; i++) {
+    const d = dayStart(now, i), evs = eventsOn(d);
+    html += '<div class="wday"><div class="dh"><b>' + fmtDay(d, { weekday: 'short' }) + '</b><span>' + fmtDay(d, { month: 'short', day: 'numeric' }) + '</span></div>' +
+      '<div class="wlist">' +
+      (evs.length ? evs.map(ev => '<div class="wev"><div class="wt"><i class="dot d-' + cls(ev.who) + '"></i>' + esc(evTime(ev, d)) + '</div><div class="wn">' + esc(ev.title) + '</div></div>').join('')
+                  : '<div class="more" style="font-weight:600">Free</div>') +
+      '</div></div>';
+  }
+  $('weekGrid').innerHTML = html;
+
+  $('todayList').scrollTop = keepDay[0];
+  $('tomList').scrollTop = keepDay[1];
+  document.querySelectorAll('#weekGrid .wlist').forEach((e, i) => { if (keepWeek[i]) e.scrollTop = keepWeek[i]; });
+  document.querySelectorAll('.evlist, .wlist').forEach(updateFade);
+}
+
+/* ---------- tasks ---------- */
+function taskBtn(list, t, opts) {
+  opts = opts || {};
+  const c = list === 'kids' ? dotColor(t.who) : (list === 'shop' ? 'var(--cShop)' : dotColor('parent'));
+  const due = (!t.done && t.due) ? '<span class="due">' + esc(dueLabel(t.due)) + '</span>' : '';
+  const carried = (!t.done && t.carried) ? '<span class="carried">from last week</span>' : '';
+  const who = list === 'kids' ? (t.who === 'all' && CFG.kids.length > 1 ? 'All' : tagLabel(t.who === 'all' ? kidIds()[0] : t.who)) : '';
+  const chip = (list === 'kids' && !t.done) ? '<span class="chip t-' + cls(t.who) + '">' + esc(who) + '</span>' :
+               (list === 'kids' && t.done) ? '<span style="font-size:14px;font-weight:700">' + esc(who) + '</span>' : '';
+  return '<button class="task' + (t.done ? ' done' : '') + (t.pending ? ' saving' : '') + '" data-list="' + list + '" data-id="' + esc(t.id) + '" style="--c:' + c + '">' +
+    '<span class="ring">' + CHECK + '</span><span class="tx">' + esc(t.text) + due + carried + '</span>' + chip + '</button>';
+}
+const todayStart = () => dayStart(new Date()).getTime();
+const visibleKids = () => (DATA.kids || []).filter(t => !t.done || t.doneAt >= todayStart());
+const sortOpenFirst = a => a.slice().sort((x, y) => x.done - y.done);
+
+function score(who) {
+  const mine = (DATA.kids || []).filter(t => kidsOf(t.who).indexOf(who) >= 0);
+  const done = mine.filter(t => t.done).length, open = mine.filter(t => !t.done).length;
+  return { done, open, mine, pts: done * PTS + (open === 0 && done > 0 ? BONUS : 0), clear: open === 0 && done > 0 };
+}
+// Points build toward a surprise (default 100). The bar shows progress to the next one.
+function scoresHtml() {
+  if (!CFG.points.enabled) return '';
+  return kidIds().map(w => {
+    const s = score(w);
+    const P0 = (DATA.points && DATA.points[w]) || { pts: 0, goal: 100 };
+    const goal = P0.goal || 100;
+    const over = P0.pts >= goal;   // crossed the goal on this screen; the server sends the email and starts the next round
+    const P = { pts: over ? P0.pts % goal : P0.pts, justEarned: P0.justEarned || over };
+    const pct = Math.max(0, Math.min(100, Math.round(P.pts / goal * 100)));
+    const msg = P.justEarned ? 'Surprise earned!' : (goal - P.pts) + ' to a surprise';
+    const sub = s.clear ? 'List cleared! +' + BONUS : (s.open ? s.open + ' task' + (s.open > 1 ? 's' : '') + ' left' : '');
+    return '<div class="score s-' + w + '" data-kid="' + w + '"><div class="top"><span class="nm">' + esc(tagLabel(w)) + '</span><span class="pts">' + P.pts +
+      ' <small>/ ' + goal + '</small></span></div>' +
+      '<div class="segs"><span class="on" style="flex:0 0 ' + pct + '%"></span><span class="off"></span></div>' +
+      '<span class="msg">' + msg + (sub ? '<span class="left"><br>' + sub + '</span>' : '') + '</span></div>';
+  }).join('');
+}
+function renderLists() {
+  const dad = sortOpenFirst(DATA.parent || []);
+  $('dadList').innerHTML = dad.length ? dad.map(t => taskBtn('parent', t)).join('') : '<div class="empty">All clear.</div>';
+  $('dadLeft').textContent = dad.filter(t => !t.done).length + ' left';
+
+  $('scores').innerHTML = scoresHtml();
+  const kids = sortOpenFirst(visibleKids());
+  $('kidsList').innerHTML = kids.length ? kids.map(t => taskBtn('kids', t)).join('') : '<div class="empty">No tasks right now.</div>';
+
+  const shop = sortOpenFirst(DATA.shop || []);
+  const sl = $('shopList'), keepTop = sl.scrollTop;
+  sl.innerHTML = shop.length ? shop.map(t => taskBtn('shop', t)).join('') : '<div class="empty">List is empty.</div>';
+  sl.scrollTop = keepTop;
+  const m = String(DATA.shopTitle || '').split('·');
+  $('shopWeek').textContent = m[1] ? m[1].trim() : (CFG.weeklyReset ? 'This week' : '');
+
+  if (DATA.missingLists && DATA.missingLists.length) {
+    $('greet').innerHTML = '<span class="warn">Can\'t find the Google Tasks list for: ' + DATA.missingLists.map(esc).join(', ') + '. Open Hub setup in the gear menu.</span>';
+  }
+}
+
+/* ---------- budget ---------- */
+const money = n => '$' + Math.round(n).toLocaleString('en-US');
+function renderBudget() {
+  const b = DATA.budget;
+  if (!b) { $('budget').style.display = 'none'; $('budgetBubble').style.display = 'none'; return; }
+  const pct = Math.min(100, b.spent / b.budget * 100);
+  const left = b.budget - b.spent;
+  const scale = Math.max(b.weekPace * 1.25, ...b.weeks, 1);
+  const H = 60;
+  const bars = b.weeks.map(v => '<i class="' + (v === 0 ? 'zero' : (v > b.weekPace ? 'over' : '')) + '" style="height:' + Math.max(3, Math.round(v / scale * H)) + 'px"></i>').join('');
+  $('budget').innerHTML =
+    '<div class="bl"><div style="display:flex;align-items:baseline;justify-content:space-between"><span class="label" style="font-size:14px">Groceries · ' + esc(b.month) + '</span>' +
+    '<button class="iconbtn" id="btnReceipt" style="height:36px;font-size:14px">+ Receipt</button></div>' +
+    '<div class="muted" style="font-size:15px"><span class="big">' + money(b.spent) + '</span> of ' + money(b.budget) + '</div>' +
+    '<div class="bar"><div class="' + (left < 0 ? 'over' : '') + '" style="width:' + pct + '%"></div></div>' +
+    '<span class="muted" style="font-size:13px;font-weight:600">' + (left >= 0 ? money(left) + ' left' : money(-left) + ' over') + ' · ' + (b.onPace ? 'on pace' : 'ahead of pace') + '</span></div>' +
+    '<div class="chart"><div class="bars"><div class="pace" style="bottom:' + Math.round(b.weekPace / scale * H) + 'px"></div>' + bars + '</div>' +
+    '<div class="blabels">' + b.weeks.map((_, i) => '<span>W' + (i + 1) + '</span>').join('') + '</div></div>';
+  $('btnReceipt').onclick = openReceipt;
+  $('budgetBubble').innerHTML =
+    '<span class="bb-amt">' + money(b.spent) + '</span>' +
+    '<span class="bb-sub">of ' + money(b.budget) + ' · ' + (b.onPace ? 'on pace' : 'ahead of pace') + '</span>' +
+    '<span class="mbar"><i class="' + (left < 0 ? 'over' : '') + '" style="width:' + pct + '%"></i></span>';
+}
+
+/* ---------- shopping: add to list ---------- */
+function openAdd() {
+  $('addRow').classList.add('show');
+  $('addErr').style.display = 'none';
+  setTimeout(() => $('addInput').focus(), 30);
+}
+function closeAdd() {
+  $('addRow').classList.remove('show');
+  $('addInput').value = '';
+  $('addErr').style.display = 'none';
+  $('addInput').blur();
+}
+function submitAdd() {
+  const inp = $('addInput');
+  const text = inp.value.trim();
+  if (!text) { inp.focus(); return; }
+  if (!DATA) { toast('Still loading. Try again in a moment.'); return; }
+  inp.value = '';
+  $('addErr').style.display = 'none';
+  const tmp = { id: 'tmp-' + Date.now() + Math.random().toString(36).slice(2, 6), text: text, done: false, pending: true };
+  DATA.shop = DATA.shop || [];
+  DATA.shop.unshift(tmp);          // show it right away
+  renderLists();
+  inp.focus();                     // stay open for the next item
+  pending++;
+  google.script.run
+    .withSuccessHandler(t => {
+      pending--;
+      const i = DATA.shop.indexOf(tmp);
+      if (i >= 0) DATA.shop[i] = t;
+      renderLists();
+      if (pending === 0) load();   // normal sync confirms it
+    })
+    .withFailureHandler(err => {
+      pending--;
+      DATA.shop = DATA.shop.filter(x => x !== tmp);
+      renderLists();
+      if (!$('addRow').classList.contains('show')) $('addRow').classList.add('show');
+      if (!inp.value) inp.value = text;  // keep what was typed so you can retry
+      const e = $('addErr');
+      e.textContent = 'Couldn\'t add “' + text + '” to Google. Tap Add to try again.';
+      e.style.display = 'block';
+      inp.focus();
+    })
+    .addShopItem(KEY, text);
+}
+
+/* ---------- shopping: budget collapses to a bubble while scrolling ---------- */
+let compact = false, idleTimer = null;
+function setCompact(on) { compact = on; $('shopCard').classList.toggle('compact', on); }
+function restoreBudget() {
+  clearTimeout(idleTimer);
+  $('shopList').scrollTop = 0;
+  setCompact(false);
+}
+function onShopScroll() {
+  const top = $('shopList').scrollTop;
+  if (top > 8) {
+    if (!compact) setCompact(true);
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(restoreBudget, 12000);
+  } else if (top <= 2 && compact) {
+    clearTimeout(idleTimer);
+    setCompact(false);
+  }
+}
+
+/* ---------- kids phone view ---------- */
+function renderKidsApp() {
+  if (prefs.me !== 'all' && kidIds().indexOf(prefs.me) < 0) prefs.me = 'all';
+  $('meBtns').innerHTML = [['all', 'Everyone']].concat(CFG.kids.map(k => [k.id, k.name])).map(o =>
+    '<button class="' + (prefs.me === o[0] ? 'sel' : '') + '" data-me="' + o[0] + '">' + esc(o[1]) + '</button>').join('');
+  $('kScores').innerHTML = scoresHtml();
+  const list = sortOpenFirst(visibleKids().filter(t => prefs.me === 'all' || kidsOf(t.who).indexOf(prefs.me) >= 0));
+  $('kList').innerHTML = list.length ? list.map(t => taskBtn('kids', t)).join('') : '<div class="empty">Nothing to do right now. Nice!</div>';
+}
+
+/* ---------- render + data ---------- */
+function renderClock() {
+  const now = new Date();
+  const t = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(' ');
+  $('clock').innerHTML = esc(t[0]) + '<small>' + esc(t[1] || '') + '</small>';
+  $('date').textContent = fmtDay(now, { weekday: 'long', month: 'long', day: 'numeric' });
+  const h = now.getHours();
+  if (Date.now() - lastOk > 10 * 60000) {
+    $('greet').innerHTML = '<span class="warn">Can\'t reach Google right now · showing info from ' + esc(fmtTime(lastOk)) + '</span>';
+  } else if (!(DATA && DATA.missingLists && DATA.missingLists.length)) {
+    $('greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (now.getDay() === 0 && CFG && CFG.weeklyReset ? ' · Shopping list starts fresh today' : '');
+  }
+}
+function render() {
+  if (!DATA) return;
+  if (MODE === 'kids') { renderKidsApp(); return; }
+  renderCalendar(); renderLists(); renderBudget(); renderClock();
+}
+function load() {
+  google.script.run.withSuccessHandler(d => { lastOk = Date.now(); if (pending === 0) { applyConfig(d.cfg); DATA = d; render(); } })
+    .withFailureHandler(err => toast('Couldn\'t refresh: ' + (err && err.message ? err.message : err)))
+    .getHubData(KEY);
+}
+
+/* ---------- tapping a task ---------- */
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.task');
+  if (btn && DATA) {
+    const list = btn.dataset.list, id = btn.dataset.id;
+    const t = (DATA[list] || []).find(x => x.id === id);
+    if (!t || t.pending) return;
+    const mine = list === 'kids' ? kidsOf(t.who) : [];
+    const before = {}; mine.forEach(k => { before[k] = score(k).clear; });
+    t.done = !t.done; t.doneAt = t.done ? Date.now() : 0;
+    if (DATA.points) mine.forEach(k => {
+      const P = DATA.points[k]; if (P) P.pts = Math.max(0, P.pts + (t.done ? PTS : -PTS));   // show it right away; the server confirms
+    });
+    render();
+    let party = false;
+    mine.forEach(w => {
+      const el = $(MODE === 'kids' ? 'kScores' : 'scores').querySelector('[data-kid="' + w + '"]');
+      if (t.done && el) el.classList.add('pop');
+      if (!before[w] && score(w).clear) party = true;
+    });
+    if (party) confetti();
+    pending++;
+    google.script.run
+      .withSuccessHandler(d => { pending--; if (pending === 0) { applyConfig(d.cfg); DATA = d; render(); } })
+      .withFailureHandler(err => { pending--; t.done = !t.done; render(); toast('Didn\'t save. Try again.'); load(); })
+      .toggleTask(KEY, list, id, t.done);
+    return;
+  }
+  const me = e.target.closest('[data-me]');
+  if (me) { prefs.me = me.dataset.me; setPref('me', prefs.me); render(); return; }
+  if (e.target.closest('[data-close]') || e.target.classList.contains('overlay')) closeAll();
+});
+
+/* ---------- overlays ---------- */
+function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show')); }
+function renderSettings() {
+  $('themeBtns').innerHTML = Object.keys(THEMES).map(k => '<button data-theme-pick="' + k + '" class="' + (prefs.theme === k ? 'sel' : '') + '"><span class="sw"><i style="background:' + THEMES[k][1] + '"></i><i style="background:' + THEMES[k][2] + '"></i></span>' + THEMES[k][0] + '</button>').join('');
+  $('warmBtns').innerHTML = ['Off', 'Low', 'Medium', 'High'].map((n, i) => '<button data-warm="' + i + '" class="' + (prefs.warmth === i ? 'sel' : '') + '">' + n + '</button>').join('');
+  $('autoBtn').classList.toggle('on', !!prefs.auto);
+}
+function wireHub() {
+  $('btnSettings').onclick = () => { renderSettings(); $('ovSettings').classList.add('show'); };
+  $('themeBtns').onclick = e => { const b = e.target.closest('[data-theme-pick]'); if (!b) return; prefs.theme = b.dataset.themePick; setPref('theme', prefs.theme); applyTheme(); renderSettings(); };
+  $('warmBtns').onclick = e => { const b = e.target.closest('[data-warm]'); if (!b) return; prefs.warmth = +b.dataset.warm; setPref('warmth', prefs.warmth); applyTheme(); renderSettings(); };
+  $('autoBtn').onclick = () => { prefs.auto = !prefs.auto; setPref('auto', prefs.auto); applyTheme(); renderSettings(); };
+  $('btnReload').onclick = () => { load(); closeAll(); toast('Refreshing…'); };
+  $('btnSetup').href = SETUP_URL;
+  $('btnAddShop').onclick = () => { if ($('addRow').classList.contains('show')) $('addInput').focus(); else openAdd(); };
+  $('addGo').onclick = submitAdd;
+  $('addClose').onclick = closeAdd;
+  $('addInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); submitAdd(); }
+    else if (e.key === 'Escape') closeAdd();
+  });
+  $('shopList').addEventListener('scroll', onShopScroll, { passive: true });
+  $('budgetBubble').onclick = restoreBudget;
+  $('btnQr').onclick = () => {
+    const box = $('qrBox');
+    if (!box.dataset.done && window.QRCode) { new QRCode(box, { text: KIDS_URL, width: 220, height: 220, colorDark: '#2B2925', colorLight: '#ffffff' }); box.dataset.done = '1'; }
+    $('ovQr').classList.add('show');
+  };
+  $('keypad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(k => '<button data-k="' + k + '">' + k + '</button>').join('');
+  $('keypad').onclick = e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const k = b.dataset.k;
+    if (k === '⌫') amt = amt.slice(0, -1);
+    else if (k === '.') { if (amt.indexOf('.') < 0) amt += amt ? '.' : '0.'; }
+    else if (!/\.\d\d$/.test(amt) && amt.length < 7) amt += k;
+    $('amt').textContent = '$' + (amt || '0');
+  };
+  $('saveReceipt').onclick = () => {
+    const n = parseFloat(amt);
+    if (!(n > 0)) { toast('Enter an amount first'); return; }
+    $('saveReceipt').disabled = true;
+    google.script.run.withSuccessHandler(b => { $('saveReceipt').disabled = false; DATA.budget = b; renderBudget(); closeAll(); toast('Added ' + money(n)); })
+      .withFailureHandler(err => { $('saveReceipt').disabled = false; toast('Didn\'t save: ' + (err.message || err)); })
+      .addReceipt(KEY, n, 'Receipt');
+  };
+}
+let amt = '';
+function openReceipt() { amt = ''; $('amt').textContent = '$0'; $('ovReceipt').classList.add('show'); }
+
+/* ---------- little extras ---------- */
+let toastTimer;
+function toast(msg) {
+  const el = MODE === 'hub' ? $('toast') : null;
+  if (!el) { alert(msg); return; }
+  el.textContent = msg; el.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', 3500);
+}
+function confetti() {
+  if (MODE !== 'hub') return;
+  const box = $('confetti'), cols = ['#4F7FCB', '#D07A45', '#4E8C6E', '#8069C4', '#E2B04A', '#C2577F'];
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement('i');
+    p.style.left = (Math.random() * 100) + '%';
+    p.style.background = cols[i % cols.length];
+    p.style.animationDelay = (Math.random() * .6) + 's';
+    p.style.transform = 'rotate(' + (Math.random() * 180) + 'deg)';
+    box.appendChild(p);
+  }
+  setTimeout(() => box.innerHTML = '', 3200);
+}
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  $('stage').style.transform = 'translate(' + ((innerWidth - 1920 * s) / 2) + 'px,' + ((innerHeight - 1080 * s) / 2) + 'px) scale(' + s + ')';
+}
+
+/* ---------- start ---------- */
+if (MODE === 'kids') document.body.classList.add('kidsmode');
+else { wireHub(); fit(); addEventListener('resize', fit); renderClock(); }
+applyTheme();
+load();
+setInterval(() => { if (pending === 0) load(); }, 60000);
+setInterval(() => { applyTheme(); if (MODE === 'hub') { renderClock(); if (DATA) renderCalendar(); } }, 30000);
+// No automatic page reloads: Apps Script runs this page in a one-time inner frame,
+// and reloading that frame leaves a blank white screen. Data refreshes every minute instead.
+</script>
+</body>
+</html>
