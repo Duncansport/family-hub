@@ -45,6 +45,17 @@
   .hidden { display:none !important; }
   code { background:var(--soft); padding:1px 6px; border-radius:6px; }
   #loading { text-align:center; padding:80px 16px; color:var(--muted); font-size:18px; }
+  .choices { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; margin:6px 0 14px; }
+  .choices button { text-align:left; padding:12px 14px; border-radius:14px; border:1.5px solid var(--line); background:#fff; font:inherit; cursor:pointer; color:var(--ink); }
+  .choices button b { display:block; font-size:16px; } .choices button span { display:block; font-size:13px; color:var(--muted); margin-top:2px; }
+  .choices button.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+  ol.steps { margin:0 0 12px; padding-left:22px; } ol.steps li { margin:0 0 14px; padding-left:4px; }
+  ol.steps a { color:#2F6B9A; font-weight:700; }
+  textarea { width:100%; min-height:84px; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; font:inherit; font-size:14px; resize:vertical; background:#fff; }
+  .acct { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:8px; cursor:pointer; }
+  .acct input { width:22px; height:22px; accent-color:var(--accent); flex:none; }
+  .acct small { display:block; color:var(--muted); font-size:13px; }
+  .note { font-size:14px; color:var(--muted); margin:4px 0 12px; }
 </style>
 </head>
 <body>
@@ -95,6 +106,7 @@
     <section>
       <h2>Points game</h2>
       <label class="toggle"><span>Kids earn points for checking off tasks</span><input type="checkbox" id="ptsOn"></label>
+      <p class="note" id="ptsOffNote">Off: the hub shows no points or score boxes, and nobody gets reward emails.</p>
       <div class="sub" id="ptsBox">
         <div class="row">
           <div class="field"><label for="perTask">Points per task</label><input type="number" id="perTask" min="1" max="100"></div>
@@ -117,15 +129,66 @@
     <section>
       <h2>Shopping</h2>
       <label class="toggle"><span>Start the shopping list fresh every Sunday (unchecked items carry over)</span><input type="checkbox" id="resetOn"></label>
+    </section>
+
+    <section>
+      <h2>Grocery budget</h2>
       <label class="toggle"><span>Show a monthly grocery budget</span><input type="checkbox" id="budgetOn"></label>
+      <p class="note" id="budgetOffNote">Off: no budget on the hub and no connection to any bank or card.</p>
       <div class="sub" id="budgetBox">
         <div class="field" style="max-width:240px"><label for="monthly">Monthly budget ($)</label><input type="number" id="monthly" min="1"></div>
-        <p class="hint">Add spending with the <b>+ Receipt</b> keypad on the hub. Everything is logged in a Google Sheet in your Drive, so you can fix any line.</p>
-        <label class="toggle"><span>Also read purchase-alert emails from my cards</span><input type="checkbox" id="cardsOn"></label>
-        <div class="sub" id="cardsBox">
-          <div class="field"><label for="alertQuery">Which emails are card alerts (Gmail search)</label><input type="text" id="alertQuery" placeholder="from:americanexpress.com OR from:chase.com"></div>
-          <div class="field"><label for="storeWords">Grocery store names to look for (comma separated)</label><input type="text" id="storeWords"></div>
-          <p class="hint">Turn on "email me for every purchase" in each card's app. Checked once an hour.</p>
+        <p class="hint">Log a trip any time with the <b>+ Receipt</b> keypad on the hub. Everything goes into a Google Sheet in your Drive, so you can fix any line.</p>
+
+        <label>Bring in grocery purchases from your cards automatically?</label>
+        <div class="choices" id="srcChoices">
+          <button type="button" data-src="off"><b>No thanks</b><span>I'll use + Receipt</span></button>
+          <button type="button" data-src="simplefin"><b>SimpleFIN</b><span>Recommended. Works with most US banks and cards</span></button>
+          <button type="button" data-src="email"><b>Purchase emails</b><span>If your card emails you for every purchase</span></button>
+          <button type="button" data-src="feed"><b>My own app</b><span>For people who run their own finance app</span></button>
+        </div>
+
+        <div id="srcSimplefin" class="hidden">
+          <div id="sfSteps">
+            <ol class="steps">
+              <li><b>Sign up for SimpleFIN Bridge.</b> Go to <a href="https://beta-bridge.simplefin.org/" target="_blank" rel="noopener">beta-bridge.simplefin.org</a> and click <b>Get started</b>. SimpleFIN costs $1.50 a month or $15 a year, paid to them. The hub itself is free.</li>
+              <li><b>Connect your card or bank there.</b> In SimpleFIN, open <b>Financial Institutions</b> and click <b>New Connection</b>, then sign in to your bank. You sign in on SimpleFIN's site, never here.</li>
+              <li><b>Make a code for the hub.</b> In SimpleFIN, open <b>My Account</b>, find <b>Apps</b>, click <b>New Connection</b>, name it <b>Family Hub</b>, click <b>Create Setup Token</b>, and copy the long code it shows.</li>
+              <li><b>Paste the code here and click Connect.</b>
+                <textarea id="sfToken" placeholder="Paste the setup code from SimpleFIN" aria-label="SimpleFIN setup code" spellcheck="false" style="margin-top:8px"></textarea>
+                <button type="button" class="btn" id="sfConnect" style="margin-top:8px">Connect</button>
+              </li>
+            </ol>
+            <p class="note">Each code works only once, so make a new one just for the hub. SimpleFIN only gives the hub read-only access to purchases; it can't move money.</p>
+          </div>
+          <div id="sfConnected" class="hidden">
+            <div class="banner ok" style="margin-bottom:12px">Connected to SimpleFIN.</div>
+            <label>Which cards or accounts do you buy groceries with?</label>
+            <div id="sfAccounts"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn small" id="sfRefresh">Refresh the list</button>
+              <button type="button" class="btn small" id="sfDisconnect">Disconnect SimpleFIN</button>
+            </div>
+            <p class="note" style="margin-top:10px">SimpleFIN updates about once a day, and the hub checks 4 times a day, so a trip usually shows up the day after the purchase posts.</p>
+          </div>
+          <p class="err" id="sfMsg" role="alert"></p>
+        </div>
+
+        <div id="srcEmail" class="hidden">
+          <div class="field"><label for="alertQuery">Which emails are purchase alerts (a Gmail search)</label><input type="text" id="alertQuery" placeholder="from:chase.com OR from:discover.com"></div>
+          <p class="note">Turn on "email me for every purchase" in each card's app. Some cards only send phone notifications, not emails; for those, use SimpleFIN. Checked once an hour.</p>
+        </div>
+
+        <div id="srcFeed" class="hidden">
+          <div class="field"><label for="feedUrl">Your feed's address</label><input type="text" id="feedUrl" placeholder="https://your-app.example.com/api/hub/groceries"></div>
+          <div class="field"><label for="feedKey">Your feed's key (sent as the X-Hub-Key header)</label><input type="password" id="feedKey" autocomplete="new-password"></div>
+          <p class="note">The README explains the format your app should return. Checked once an hour.</p>
+        </div>
+
+        <div class="field hidden" id="storeBox"><label for="storeWords">Which store names count as groceries (comma separated)</label><input type="text" id="storeWords"></div>
+
+        <div id="checkRow" class="hidden" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <button type="button" class="btn small" id="checkNow">Check now</button>
+          <span class="note" id="checkMsg" style="margin:0">Save first if you changed anything above.</span>
         </div>
       </div>
     </section>
@@ -151,6 +214,7 @@ const KID_DEFAULTS = ['blue', 'orange', 'teal', 'rose'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 let D = null, kids = [], cals = [], parentColor = 'green', listSel = {};
+let cardSrc = 'off', cardAccts = [], sf = { connected: false, accounts: [] }, disconnectArmed = false;
 
 function swatches(sel, attr) {
   return Object.keys(PALETTE).map(c => '<button type="button" aria-label="' + c + '" data-' + attr + '="' + c + '" class="' + (sel === c ? 'sel' : '') +
@@ -197,7 +261,8 @@ function syncSubs() {
   $('ptsBox').classList.toggle('hidden', !$('ptsOn').checked);
   $('mailBox').classList.toggle('hidden', !$('mailOn').checked);
   $('budgetBox').classList.toggle('hidden', !$('budgetOn').checked);
-  $('cardsBox').classList.toggle('hidden', !$('cardsOn').checked);
+  $('ptsOffNote').classList.toggle('hidden', $('ptsOn').checked);
+  $('budgetOffNote').classList.toggle('hidden', $('budgetOn').checked);
   $('parentTitle').placeholder = ($('parentName').value.trim() || 'Mom') + "'s list";
 }
 
@@ -223,7 +288,13 @@ function fill(d) {
   $('remOn').checked = s.reminders.enabled;
   $('resetOn').checked = s.shopping.weeklyReset;
   $('budgetOn').checked = s.budget.enabled; $('monthly').value = s.budget.monthly;
-  $('cardsOn').checked = s.budget.cardAlerts; $('alertQuery').value = s.budget.alertQuery; $('storeWords').value = s.budget.storeWords;
+  const c = s.budget.cards || {};
+  cardSrc = c.source || 'off'; cardAccts = (c.accounts || []).slice();
+  $('alertQuery').value = s.budget.alertQuery || ''; $('storeWords').value = s.budget.storeWords || '';
+  $('feedUrl').value = c.feedUrl || ''; $('feedKey').value = '';
+  $('feedKey').placeholder = d.cards && d.cards.hasFeedKey ? 'Saved (type a new one to replace it)' : '';
+  sf = { connected: !!(d.cards && d.cards.simplefinConnected), accounts: (d.cards && d.cards.simplefinAccounts) || [] };
+  renderCards();
   if (d.timezone.script !== d.timezone.calendar) {
     $('tzBanner').innerHTML = 'Heads up: this project\'s time zone is <b>' + esc(d.timezone.script) + '</b> but your calendar uses <b>' + esc(d.timezone.calendar) +
       '</b>. In the Apps Script editor, open Project Settings (gear icon) and set the time zone to match, so the Sunday reset and morning emails run at the right hour.';
@@ -271,6 +342,66 @@ document.addEventListener('change', e => {
   syncSubs();
 });
 
+/* ---------- card spending ---------- */
+function renderCards() {
+  document.querySelectorAll('[data-src]').forEach(b => b.classList.toggle('sel', b.dataset.src === cardSrc));
+  $('srcSimplefin').classList.toggle('hidden', cardSrc !== 'simplefin');
+  $('srcEmail').classList.toggle('hidden', cardSrc !== 'email');
+  $('srcFeed').classList.toggle('hidden', cardSrc !== 'feed');
+  $('storeBox').classList.toggle('hidden', cardSrc !== 'simplefin' && cardSrc !== 'email');
+  $('checkRow').classList.toggle('hidden', cardSrc === 'off' || !D.configured);
+  $('sfSteps').classList.toggle('hidden', sf.connected);
+  $('sfConnected').classList.toggle('hidden', !sf.connected);
+  $('sfAccounts').innerHTML = sf.accounts.length ? sf.accounts.map(a =>
+    '<label class="acct"><input type="checkbox" data-acct="' + esc(a.id) + '"' + (cardAccts.indexOf(a.id) >= 0 ? ' checked' : '') + '>' +
+    '<span>' + esc(a.name) + (a.org ? '<small>' + esc(a.org) + '</small>' : '') + '</span></label>').join('')
+    : '<p class="note">No accounts yet. Connect a card or bank in SimpleFIN, then tap Refresh the list.</p>';
+  $('sfDisconnect').textContent = disconnectArmed ? 'Tap again to disconnect' : 'Disconnect SimpleFIN';
+}
+function sfCall(fn, arg, btn, okMsg) {
+  $('sfMsg').textContent = ''; if (btn) btn.disabled = true;
+  const r = google.script.run
+    .withSuccessHandler(res => {
+      if (btn) btn.disabled = false;
+      sf = { connected: res.connected, accounts: res.accounts || [] };
+      if (sf.accounts.length === 1 && !cardAccts.length) cardAccts = [sf.accounts[0].id];   // one card: tick it
+      if (!sf.connected) cardAccts = [];
+      $('sfToken').value = ''; disconnectArmed = false; renderCards();
+      if (okMsg) $('status').textContent = okMsg;
+    })
+    .withFailureHandler(err => { if (btn) btn.disabled = false; $('sfMsg').textContent = err.message || String(err); });
+  arg === undefined ? r[fn](KEY) : r[fn](KEY, arg);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.src) { cardSrc = b.dataset.src; renderCards(); return; }
+  if (b.id === 'sfConnect') {
+    const t = $('sfToken').value.trim();
+    if (!t) { $('sfMsg').textContent = 'Paste the setup code from SimpleFIN first.'; return; }
+    sfCall('simplefinConnect', t, b, 'Connected to SimpleFIN. Tick your cards, then Save.'); return;
+  }
+  if (b.id === 'sfRefresh') { sfCall('simplefinRefreshAccounts', undefined, b); return; }
+  if (b.id === 'sfDisconnect') {
+    if (!disconnectArmed) { disconnectArmed = true; renderCards(); return; }
+    sfCall('simplefinDisconnect', undefined, b, 'SimpleFIN disconnected. You can also remove "Family Hub" under Apps in your SimpleFIN account.'); return;
+  }
+  if (b.id === 'checkNow') {
+    b.disabled = true; $('checkMsg').textContent = 'Checking…';
+    google.script.run
+      .withSuccessHandler(r => { b.disabled = false; $('checkMsg').innerHTML = r.ok
+          ? 'Working. Found ' + r.found + ' grocery purchase(s) since the end of last month; ' + r.added + ' new one(s) added.'
+          : '<span class="err">' + esc(r.msg) + '</span>'; })
+      .withFailureHandler(err => { b.disabled = false; $('checkMsg').innerHTML = '<span class="err">' + esc(err.message || err) + '</span>'; })
+      .checkCardsNow(KEY);
+  }
+});
+document.addEventListener('change', e => {
+  const id = e.target.dataset && e.target.dataset.acct;
+  if (id == null) return;
+  cardAccts = cardAccts.filter(x => x !== id);
+  if (e.target.checked) cardAccts.push(id);
+});
+
 /* ---------- save ---------- */
 function collect() {
   const n = id => Number($(id).value);
@@ -286,7 +417,9 @@ function collect() {
     dailyEmail: { enabled: $('mailOn').checked, hour: n('mailHour') },
     reminders: { enabled: $('remOn').checked },
     shopping: { weeklyReset: $('resetOn').checked },
-    budget: { enabled: $('budgetOn').checked, monthly: n('monthly'), cardAlerts: $('cardsOn').checked,
+    budget: { enabled: $('budgetOn').checked, monthly: n('monthly'),
+              cards: { source: cardSrc, accounts: cardAccts.slice(), feedUrl: $('feedUrl').value.trim() },
+              feedKey: $('feedKey').value.trim(),
               alertQuery: $('alertQuery').value.trim(), storeWords: $('storeWords').value.trim() }
   };
 }
@@ -300,6 +433,12 @@ function check(v) {
     if (!l.id && l.create == null) return 'Pick a Google Tasks list for each card.';
     if (l.create != null && !l.create.trim()) return 'Give the new list a name.';
   }
+  if (v.budget.enabled && v.budget.cards.source === 'simplefin') {
+    if (!sf.connected) return 'Finish connecting SimpleFIN (step 4), or choose "No thanks".';
+    if (!v.budget.cards.accounts.length) return 'Tick at least one card you buy groceries with.';
+  }
+  if (v.budget.enabled && v.budget.cards.source === 'feed' && !/^https:\/\//.test(v.budget.cards.feedUrl)) return 'Your feed address must start with https://';
+  if (v.budget.enabled && v.budget.cards.source === 'email' && !v.budget.alertQuery) return 'Fill in which emails are purchase alerts, or choose another option.';
   const ids = ['parent', 'kids', 'shop'].map(k => v.lists[k].id).filter(Boolean);
   if (ids.some((x, i) => ids.indexOf(x) !== i)) return 'Use a different Google Tasks list for each card.';
   return '';

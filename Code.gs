@@ -16,7 +16,8 @@
  *   • Shopping list resets every Sunday: checked items clear, unchecked ones carry over
  *   • Daily morning email to each kid with their open tasks (optional)
  *   • Kids' tasks with a due date go on the calendar so their phones get reminders (optional)
- *   • Grocery budget with a receipt keypad, and optional reading of card-alert emails
+ *   • Grocery budget with a receipt keypad; card purchases can come in by themselves
+ *     (SimpleFIN bank connection, your own feed, or purchase-alert emails)
  *
  * Setup: see README.md. In short: paste the files into a new Apps Script project,
  * run setup(), deploy as a web app, run showLinks(), open the hub link and fill in
@@ -45,8 +46,9 @@ function defaultSettings_() {
     shopping: { weeklyReset: true },
     budget: {
       enabled: false, monthly: 1000,
-      cardAlerts: false, alertQuery: '',
-      storeWords: 'grocery, supermarket, whole foods, trader joe, costco, aldi, kroger, safeway, publix, wegmans, walmart, target, instacart'
+      cards: { source: 'off', accounts: [], feedUrl: '' },   // source: off | simplefin | feed | email
+      alertQuery: '',                                       // for purchase-alert emails
+      storeWords: 'grocery, supermarket, whole foods, trader joe, costco, aldi, kroger, safeway, publix, wegmans, food lion, hannaford, market basket, stop & shop, instacart'
     }
   };
 }
@@ -58,7 +60,10 @@ function defaultSettings_() {
 function getSettings_() {
   const raw = PropertiesService.getScriptProperties().getProperty('SETTINGS');
   if (!raw) return null;
-  return merge_(defaultSettings_(), JSON.parse(raw));
+  const s = merge_(defaultSettings_(), JSON.parse(raw));
+  if (s.budget.cardAlerts && s.budget.cards.source === 'off') s.budget.cards.source = 'email';   // from v1.0
+  delete s.budget.cardAlerts;
+  return s;
 }
 
 function merge_(base, over) {
@@ -219,6 +224,7 @@ function getSetupData(key) {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const existing = getSettings_();
+  const props = PropertiesService.getScriptProperties();
   let me = '';
   try { me = Session.getEffectiveUser().getEmail(); } catch (err) { me = ''; }
   return {
@@ -229,7 +235,12 @@ function getSetupData(key) {
     primaryName: primary.getName(),
     palette: PALETTE_KEYS,
     myEmail: me,
-    timezone: { script: tz_(), calendar: primary.getTimeZone() }
+    timezone: { script: tz_(), calendar: primary.getTimeZone() },
+    cards: {
+      simplefinConnected: !!props.getProperty('SIMPLEFIN_ACCESS'),
+      simplefinAccounts: JSON.parse(props.getProperty('SIMPLEFIN_ACCOUNTS') || '[]'),
+      hasFeedKey: !!props.getProperty('FEED_KEY')
+    }
   };
 }
 
@@ -303,8 +314,14 @@ function saveSettings(key, input) {
   s.reminders = { enabled: !!(input.reminders && input.reminders.enabled) };
   s.shopping = { weeklyReset: !(input.shopping && input.shopping.weeklyReset === false) };
   const b = input.budget || {};
+  const c = b.cards || {};
+  const source = ['off', 'simplefin', 'feed', 'email'].indexOf(c.source) >= 0 ? c.source : 'off';
+  const feedUrl = str(c.feedUrl, 500);
+  if (source === 'feed' && !/^https:\/\//.test(feedUrl)) throw new Error('Your feed address must start with https://');
   s.budget = { enabled: !!b.enabled, monthly: num(b.monthly, 1000, 1, 1000000),
-               cardAlerts: !!b.cardAlerts, alertQuery: str(b.alertQuery, 300), storeWords: str(b.storeWords, 600) || prev.budget.storeWords };
+               cards: { source: source, accounts: (c.accounts || []).map(String).slice(0, 50), feedUrl: feedUrl },
+               alertQuery: str(b.alertQuery, 300), storeWords: str(b.storeWords, 600) || prev.budget.storeWords };
+  if (typeof b.feedKey === 'string' && b.feedKey.trim()) PropertiesService.getScriptProperties().setProperty('FEED_KEY', b.feedKey.trim().slice(0, 300));
 
   PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(s));
   CacheService.getScriptCache().remove('lists');
@@ -540,6 +557,7 @@ function safeEvent_(cal, id) {
 function weeklyReset() {
   const s = getSettings_();
   if (!s || !s.shopping.weeklyReset) return;
+  if (!onceToday_('LAST_RESET', true)) return;   // Sundays only, once
   const L = lists_(s).shop;
   if (!L) return;
   const open = allTasks_(L.id).filter(t => t.status !== 'completed').map(t => t.id);
@@ -551,9 +569,10 @@ function weeklyReset() {
 }
 
 /** Each morning: every kid with an email address gets their open tasks (skipped if they have none). */
-function dailyKidsEmail() {
+function dailyKidsEmail(force) {
   const s = getSettings_();
   if (!s || !s.dailyEmail.enabled) return;
+  if (force !== true && !onceToday_('LAST_KIDS_EMAIL', false)) return;
   const L = lists_(s).kids;
   if (!L) return;
   const all = allTasks_(L.id);
@@ -718,6 +737,7 @@ function showPoints() {
 
 /** Run from the editor to start everyone's points over at zero. */
 function resetPoints() {
+  ownerOnly_();
   PropertiesService.getScriptProperties().deleteProperty('POINTS');
   Logger.log('Points reset. They start counting again from this week.');
 }
@@ -736,7 +756,7 @@ function budgetSheet_() {
     ss = SpreadsheetApp.create('Family Hub – Grocery Spending');
     const sh = ss.getSheets()[0];
     sh.setName('Spending');
-    sh.appendRow(['Date', 'Amount', 'Store / note', 'Source', 'Gmail message ID']);
+    sh.appendRow(['Date', 'Amount', 'Store / note', 'Source', 'Purchase ID']);
     sh.setFrozenRows(1);
     sh.getRange('B:B').setNumberFormat('$#,##0.00');
     props.setProperty('SHEET_ID', ss.getId());
@@ -769,47 +789,291 @@ function budgetSummary_(s) {
     spent: Math.round(spent * 100) / 100,
     weeks: weeks.map(v => Math.round(v * 100) / 100),
     weekPace: Math.round(monthly * 7 / daysInMonth),
-    onPace: spent <= expected
+    onPace: spent <= expected,
+    cardSync: cardSyncStatus_(s)
   };
 }
+
+/* ============================================================
+ * CARD SPENDING (optional): grocery purchases come in by themselves
+ *
+ * Three ways, picked on the setup screen:
+ *   simplefin  SimpleFIN Bridge (simplefin.org) connects to your bank or card and the hub
+ *              reads the posted purchases 4 times a day. SimpleFIN asks apps to stay under
+ *              24 requests a day, and its data refreshes about once a day.
+ *   feed       Your own app: a URL that returns grocery purchases as JSON (see README).
+ *   email      Purchase-alert emails from your card, read from Gmail every hour.
+ *
+ * Private things (the SimpleFIN access link, your feed key) are kept in this project's
+ * Script Properties. They are never sent to the hub screen or the setup screen.
+ * ============================================================ */
+
+const SIMPLEFIN_EVERY_HOURS = 6;     // 4 checks a day
+const CARD_ALERT_AFTER_HOURS = { simplefin: 26, feed: 12, email: 0 };
+
+function cardSource_(s) {
+  return (s && s.budget && s.budget.enabled && s.budget.cards) ? s.budget.cards.source : 'off';
+}
+
+function storeWords_(s) {
+  return String(s.budget.storeWords || '').split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
+}
+
+/** The scheduled task. Skips a run that comes too soon after the last one (SimpleFIN allows 24 requests a day). */
+function syncCardSpending() {
+  const st = JSON.parse(PropertiesService.getScriptProperties().getProperty('CARD_STATUS') || '{}');
+  const gapMin = cardSource_(getSettings_()) === 'simplefin' ? 60 : 10;
+  if (st.lastTry && Date.now() - st.lastTry < gapMin * 6e4) return { ok: true, added: 0, msg: 'Checked a moment ago.' };
+  return runCardSync_();
+}
+
+/** Runs whichever source is turned on. Does nothing when it's off. */
+function runCardSync_() {
+  const s = getSettings_();
+  const src = cardSource_(s);
+  if (src === 'simplefin') return syncSimplefin_(s);
+  if (src === 'feed') return syncFeed_(s);
+  if (src === 'email') return scanCardAlerts();
+  return { ok: true, added: 0, msg: 'Card spending is off.' };
+}
+
+/** Logs purchases not already in the sheet (each one's id goes in column E). */
+function logPurchases_(rows) {
+  const sh = budgetSheet_();
+  const seen = {};
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 5, sh.getLastRow() - 1, 1).getValues().forEach(r => { if (r[0]) seen[String(r[0])] = true; });
+  }
+  let added = 0;
+  rows.forEach(r => {
+    if (!r.id || seen[r.id] || !isFinite(r.amount) || !r.amount || isNaN(r.date)) return;
+    sh.appendRow([r.date, Math.round(r.amount * 100) / 100, r.store, r.source, r.id]);
+    seen[r.id] = true;
+    added++;
+  });
+  return added;
+}
+
+function cardStatus_(ok, msg) {
+  const props = PropertiesService.getScriptProperties();
+  const st = JSON.parse(props.getProperty('CARD_STATUS') || '{}');
+  st.lastTry = Date.now();
+  if (ok) { st.lastOk = Date.now(); st.msg = ''; } else { st.msg = msg; }
+  props.setProperty('CARD_STATUS', JSON.stringify(st));
+}
+
+/** For the hub screen: only says something when the sync has been failing for a while. */
+function cardSyncStatus_(s) {
+  const src = cardSource_(s);
+  const hours = CARD_ALERT_AFTER_HOURS[src];
+  if (!hours) return { down: false };
+  const st = JSON.parse(PropertiesService.getScriptProperties().getProperty('CARD_STATUS') || '{}');
+  if (!st.lastTry) return { down: false };
+  const stale = !st.lastOk || Date.now() - st.lastOk > hours * 36e5;
+  return stale ? { down: true, msg: 'Card sync is down: ' + (st.msg || 'no answer') } : { down: false };
+}
+
+/* ---------- SimpleFIN ---------- */
+
+/** Splits "https://user:pass@host/path" into a URL and a Basic auth header. */
+function simplefinAuth_(accessUrl) {
+  const m = /^https:\/\/([^:@\/]+):([^@\/]+)@(.+)$/.exec(String(accessUrl || '').trim());
+  if (!m) throw new Error('The saved SimpleFIN link looks wrong. Disconnect and connect again.');
+  return { base: 'https://' + m[3].replace(/\/+$/, ''), header: 'Basic ' + Utilities.base64Encode(m[1] + ':' + m[2]) };
+}
+
+function simplefinGet_(query) {
+  const access = PropertiesService.getScriptProperties().getProperty('SIMPLEFIN_ACCESS');
+  if (!access) throw new Error('SimpleFIN isn\'t connected yet. Open Hub setup and follow the SimpleFIN steps.');
+  const a = simplefinAuth_(access);
+  const res = UrlFetchApp.fetch(a.base + '/accounts?' + query, { headers: { Authorization: a.header }, muteHttpExceptions: true });
+  const code = res.getResponseCode();
+  if (code === 402) throw new Error('SimpleFIN says the subscription needs paying. Check your SimpleFIN account.');
+  if (code === 403) throw new Error('SimpleFIN no longer accepts this connection. In Hub setup, disconnect and connect again with a new code.');
+  if (code !== 200) throw new Error('SimpleFIN answered with error ' + code + '.');
+  const body = JSON.parse(res.getContentText());
+  // SimpleFIN's limit message arrives as an error with no accounts
+  const errs = (body.errors || []).concat((body.errlist || []).map(e => e.msg || e.code));
+  if (errs.length && !(body.accounts || []).length) throw new Error('SimpleFIN: ' + errs.join(' '));
+  return body;
+}
+
+/** Account list for the setup screen: card or bank name plus institution. */
+function simplefinAccountList_(body) {
+  const conns = {};
+  (body.connections || []).forEach(c => { conns[c.conn_id] = c.name || c.org_name || ''; });
+  return (body.accounts || []).map(a => ({
+    id: String(a.id),
+    name: String(a.name || 'Account'),
+    org: (a.org && (a.org.name || a.org.domain)) || conns[a.conn_id] || ''
+  }));
+}
+
+/** Setup screen: turns the code from SimpleFIN into a saved connection and lists the accounts. */
+function simplefinConnect(key, token) {
+  if (auth_(key) !== 'hub') throw new Error('Not allowed');
+  let claimUrl = '';
+  try { claimUrl = Utilities.newBlob(Utilities.base64Decode(String(token || '').replace(/\s+/g, ''))).getDataAsString().trim(); }
+  catch (err) { claimUrl = ''; }
+  if (!/^https:\/\/[^\s]+\/claim\/[^\s]+$/.test(claimUrl)) {
+    throw new Error('That doesn\'t look like a SimpleFIN setup code. Copy the whole code from SimpleFIN (My Account > Apps > New Connection) and paste it again.');
+  }
+  const res = UrlFetchApp.fetch(claimUrl, { method: 'post', payload: '', muteHttpExceptions: true });
+  if (res.getResponseCode() === 403) {
+    throw new Error('SimpleFIN says this code was already used. Each code works only once: make a new one (My Account > Apps > New Connection) and paste that.');
+  }
+  if (res.getResponseCode() !== 200) throw new Error('SimpleFIN didn\'t accept the code (error ' + res.getResponseCode() + ').');
+  const access = res.getContentText().trim();
+  simplefinAuth_(access);   // checks the shape
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('SIMPLEFIN_ACCESS', access);
+  return simplefinRefreshAccounts(key);
+}
+
+/** Setup screen: reads the account names again (one SimpleFIN request). */
+function simplefinRefreshAccounts(key) {
+  if (auth_(key) !== 'hub') throw new Error('Not allowed');
+  const accounts = simplefinAccountList_(simplefinGet_('balances-only=1'));
+  PropertiesService.getScriptProperties().setProperty('SIMPLEFIN_ACCOUNTS', JSON.stringify(accounts));
+  return { connected: true, accounts: accounts };
+}
+
+/** Setup screen: forgets the SimpleFIN connection. */
+function simplefinDisconnect(key) {
+  if (auth_(key) !== 'hub') throw new Error('Not allowed');
+  const props = PropertiesService.getScriptProperties();
+  props.deleteProperty('SIMPLEFIN_ACCESS');
+  props.deleteProperty('SIMPLEFIN_ACCOUNTS');
+  return { connected: false, accounts: [] };
+}
+
+function syncSimplefin_(s) {
+  const picked = (s.budget.cards.accounts || []);
+  try {
+    if (!picked.length) throw new Error('No cards are ticked. Open Hub setup and tick the cards you buy groceries with.');
+    const words = storeWords_(s);
+    const now = new Date();
+    const start = Math.floor(new Date(now.getFullYear(), now.getMonth(), 1 - 7).getTime() / 1000);   // a week before the 1st
+    const q = 'start-date=' + start + picked.map(id => '&account=' + encodeURIComponent(id)).join('');
+    const body = simplefinGet_(q);
+    const rows = [];
+    (body.accounts || []).forEach(a => {
+      if (picked.indexOf(String(a.id)) < 0) return;
+      (a.transactions || []).forEach(t => {
+        if (t.pending) return;
+        const text = [t.description, t.payee, t.memo].filter(Boolean).join(' ').toLowerCase();
+        const store = words.find(w => text.indexOf(w) >= 0);
+        if (!store) return;
+        const when = Number(t.posted) || Number(t.transacted_at) || 0;
+        rows.push({
+          id: 'sf:' + a.id + ':' + t.id,
+          date: when ? new Date(when * 1000) : new Date(NaN),
+          amount: -Number(t.amount),            // money out is negative in SimpleFIN; a refund lowers the total
+          store: titleCase_(store) + ' (' + String(a.name || 'card') + ')',
+          source: 'SimpleFIN'
+        });
+      });
+    });
+    const added = logPurchases_(rows);
+    cardStatus_(true);
+    return { ok: true, added: added, found: rows.length };
+  } catch (err) {
+    cardStatus_(false, err.message);
+    return { ok: false, msg: err.message };
+  }
+}
+
+/* ---------- Your own feed ---------- */
+
+function syncFeed_(s) {
+  const url = s.budget.cards.feedUrl;
+  const key = PropertiesService.getScriptProperties().getProperty('FEED_KEY') || '';
+  try {
+    if (!/^https:\/\//.test(url || '')) throw new Error('Add your feed\'s https address in Hub setup.');
+    const now = new Date();
+    const since = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth(), 1 - 7), tz_(), 'yyyy-MM-dd');
+    const res = UrlFetchApp.fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'since=' + since,
+      { headers: key ? { 'X-Hub-Key': key } : {}, muteHttpExceptions: true, followRedirects: true });
+    const code = res.getResponseCode();
+    let body = {};
+    try { body = JSON.parse(res.getContentText()); } catch (err) { body = {}; }
+    if (code === 401 || code === 403) throw new Error('Your feed didn\'t accept the key.');
+    if (code !== 200 || !body.ok) throw new Error('Your feed answered: ' + (body.error || ('error ' + code)));
+    const rows = (body.transactions || []).map(t => {
+      const p = String(t.date || '').split('-');
+      return {
+        id: 'feed:' + t.id,
+        date: p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : new Date(NaN),
+        amount: Number(t.amount),
+        store: (t.store || 'Groceries') + (t.card ? ' (' + t.card + ')' : ''),
+        source: 'Feed'
+      };
+    });
+    const added = logPurchases_(rows);
+    cardStatus_(true);
+    return { ok: true, added: added, found: rows.length };
+  } catch (err) {
+    cardStatus_(false, String(err.message || err).indexOf('Address unavailable') >= 0 ? 'Couldn\'t reach your feed.' : err.message);
+    return { ok: false, msg: err.message };
+  }
+}
+
+/* ---------- Purchase-alert emails ---------- */
 
 /**
  * Hourly (if turned on): reads recent card-alert emails and logs purchases at grocery stores.
  * Turn on "email me for every purchase" alerts in your card's app for this to work.
+ * Many cards (for example some that only send app notifications) never send these emails.
  */
 function scanCardAlerts() {
   const s = getSettings_();
-  if (!s || !s.budget.enabled || !s.budget.cardAlerts || !s.budget.alertQuery) return;
-  const words = s.budget.storeWords.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
-  const skip = /(offer|statement|reward|earn|cash ?back|payment (received|due|scheduled)|autopay|points)/i;
-  const sh = budgetSheet_();
-  const seen = {};
-  if (sh.getLastRow() > 1) {
-    sh.getRange(2, 5, sh.getLastRow() - 1, 1).getValues().forEach(r => { if (r[0]) seen[r[0]] = true; });
-  }
+  if (cardSource_(s) !== 'email' || !s.budget.alertQuery) return { ok: false, msg: 'Purchase-alert emails are off.' };
+  const words = storeWords_(s);
+  const skip = /(offer|statement|reward|earn|cash ?back|payment (received|due|scheduled)|autopay|points|declined)/i;
+  const rows = [];
+  try {
   GmailApp.search('(' + s.budget.alertQuery + ') newer_than:3d', 0, 50).forEach(thread => {
     thread.getMessages().forEach(msg => {
-      const id = msg.getId();
-      if (seen[id]) return;
       const subject = msg.getSubject() || '';
       if (skip.test(subject)) return;
       const text = (subject + ' ' + msg.getPlainBody()).replace(/\s+/g, ' ');
-      const low = text.toLowerCase();
-      const store = words.find(w => low.indexOf(w) >= 0);
+      const store = words.find(w => text.toLowerCase().indexOf(w) >= 0);
       if (!store) return;
       const amt = text.match(/\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})|\d+\.\d{2})/);
       if (!amt) return;
       const amount = parseFloat(amt[1].replace(/,/g, ''));
       if (!(amount > 0 && amount < 2000)) return;
-      sh.appendRow([msg.getDate(), amount, titleCase_(store), 'Card alert', id]);
-      seen[id] = true;
+      rows.push({ id: msg.getId(), date: msg.getDate(), amount: amount, store: titleCase_(store), source: 'Card alert' });
     });
   });
+  } catch (err) {
+    cardStatus_(false, err.message);
+    return { ok: false, msg: err.message };
+  }
+  const added = logPurchases_(rows);
+  cardStatus_(true);
+  return { ok: true, added: added, found: rows.length };
+}
+
+/** Setup screen "Check now" button: runs the card sync once and reports what happened. */
+function checkCardsNow(key) {
+  if (auth_(key) !== 'hub') throw new Error('Not allowed');
+  return runCardSync_();
+}
+
+/** Run from the editor to check the card sync right now. */
+function testCardSync() {
+  ownerOnly_();
+  const r = runCardSync_();
+  Logger.log(r.ok ? ('Working. Found ' + r.found + ' grocery purchase(s); ' + r.added + ' new one(s) added to the spending sheet.')
+                  : ('Not working yet: ' + r.msg));
 }
 
 /* ============================================================
  * SETUP — run once from the editor
  * ============================================================ */
+
+const VERSION = '1.1';
 
 function setup() {
   if (typeof Tasks === 'undefined') {
@@ -831,7 +1095,8 @@ function setup() {
   }
   const s = getSettings_();
   if (s) installTriggers_(s);
-  Logger.log('Setup done. Next: Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone). Then run showLinks.');
+  UrlFetchApp.getRequest('https://www.simplefin.org/');   // asks now for the outside-connection permission (SimpleFIN / feed)
+  Logger.log('Family Hub ' + VERSION + ': setup done. Next: Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone). Then run showLinks.');
 }
 
 /** After deploying, run this to get your links. */
@@ -846,19 +1111,43 @@ function showLinks() {
 }
 
 /** Run to send today's kid emails right now, as a test. */
-function testKidsEmail() { dailyKidsEmail(); }
+function testKidsEmail() { ownerOnly_(); dailyKidsEmail(true); }
 
 function installTriggers_(s) {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   if (s.shopping.weeklyReset) ScriptApp.newTrigger('weeklyReset').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(0).nearMinute(5).create();
   if (s.dailyEmail.enabled && s.kids.some(k => k.email)) ScriptApp.newTrigger('dailyKidsEmail').timeBased().everyDays(1).atHour(s.dailyEmail.hour).create();
-  if (s.budget.enabled && s.budget.cardAlerts && s.budget.alertQuery) ScriptApp.newTrigger('scanCardAlerts').timeBased().everyHours(1).create();
+  const src = cardSource_(s);
+  if (src === 'simplefin') ScriptApp.newTrigger('syncCardSpending').timeBased().everyHours(SIMPLEFIN_EVERY_HOURS).create();
+  if (src === 'feed' || (src === 'email' && s.budget.alertQuery)) ScriptApp.newTrigger('syncCardSpending').timeBased().everyHours(1).create();
   if (s.points.enabled || s.reminders.enabled) ScriptApp.newTrigger('syncKidReminders').timeBased().everyMinutes(15).create();
 }
 
 /* ============================================================
  * HELPERS
  * ============================================================ */
+
+/** Editor-only tools: refuse when called from a hub or kids' page. */
+function ownerOnly_() {
+  let a = '', e = '';
+  try { a = Session.getActiveUser().getEmail(); e = Session.getEffectiveUser().getEmail(); } catch (err) { /* treat as not the owner */ }
+  if (!a || a !== e) throw new Error('Run this from the Apps Script editor.');
+}
+
+/** True the first time it's asked on a given day (optionally Sundays only), so a stray extra run does nothing. */
+function onceToday_(prop, sundayOnly) {
+  const now = new Date();
+  if (sundayOnly && Utilities.formatDate(now, tz_(), 'u') !== '7') return false;
+  const today = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty(prop) === today) return false;
+    props.setProperty(prop, today);
+    return true;
+  } finally { lock.releaseLock(); }
+}
 
 function startOfDay_(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 

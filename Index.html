@@ -591,7 +591,8 @@ function renderBudget() {
     '<button class="iconbtn" id="btnReceipt" style="height:36px;font-size:14px">+ Receipt</button></div>' +
     '<div class="muted" style="font-size:15px"><span class="big">' + money(b.spent) + '</span> of ' + money(b.budget) + '</div>' +
     '<div class="bar"><div class="' + (left < 0 ? 'over' : '') + '" style="width:' + pct + '%"></div></div>' +
-    '<span class="muted" style="font-size:13px;font-weight:600">' + (left >= 0 ? money(left) + ' left' : money(-left) + ' over') + ' · ' + (b.onPace ? 'on pace' : 'ahead of pace') + '</span></div>' +
+    '<span class="muted" style="font-size:13px;font-weight:600">' + (left >= 0 ? money(left) + ' left' : money(-left) + ' over') + ' · ' + (b.onPace ? 'on pace' : 'ahead of pace') + '</span>' +
+      (b.cardSync && b.cardSync.down ? '<span class="warn" style="font-size:12px;line-height:1.3">' + esc(b.cardSync.msg) + '</span>' : '') + '</div>' +
     '<div class="chart"><div class="bars"><div class="pace" style="bottom:' + Math.round(b.weekPace / scale * H) + 'px"></div>' + bars + '</div>' +
     '<div class="blabels">' + b.weeks.map((_, i) => '<span>W' + (i + 1) + '</span>').join('') + '</div></div>';
   $('btnReceipt').onclick = openReceipt;
